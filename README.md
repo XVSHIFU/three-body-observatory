@@ -2,6 +2,8 @@
 
 **Three Body Observatory** 是一个可离线运行的三维文明叙事壁纸。拖动观察三颗恒星与行星的运动，记录同一世界中文明的建设、休眠、灾难与重生。
 
+访问地址：https://xvshifu.github.io/three-body-observatory/
+
 当前新世界版本为 **v5**。旧存档继续原规则；刷新不会把旧世界自动变成新版本。
 
 ## 功能
@@ -53,7 +55,7 @@ python build.py
 python build.py --pages
 ```
 
-仓库创建后，在 Settings → Pages 中选择 GitHub Actions。详见 [部署说明](docs/DEPLOYMENT.md)。目前尚未配置远程仓库或发布地址。
+仓库已配置 GitHub Actions 发布。提交到 main 后自动构建、测试并部署；首次发布和后续更新的状态可在 Actions 中查看。详见 [部署说明](docs/DEPLOYMENT.md)。
 
 **本地地址、线上地址和不同设备之间不自动同步存档。** 切换前导出完整世界 JSON，在新地址导入即可接续。
 
