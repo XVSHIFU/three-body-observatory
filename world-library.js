@@ -1,6 +1,6 @@
 // Metadata and last resumable checkpoint per run. Separate DB avoids blocking old tabs.
 class WorldLibrary{
- constructor(onWarning=()=>{}){this.onWarning=onWarning;this.warned=false;this.memory=new Map();this.queue=Promise.resolve();this.db=new Promise(resolve=>{try{const r=indexedDB.open('threeBody.worlds',1);r.onupgradeneeded=()=>r.result.createObjectStore('worlds',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=r.onblocked=()=>{this.warn();resolve(null);};}catch{this.warn();resolve(null);}});}
+ constructor(onWarning=()=>{}){this.onWarning=onWarning;this.warned=false;this.memory=new Map();this.queue=Promise.resolve();this.db=new Promise(resolve=>{try{const r=indexedDB.open('observatory.worlds.v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('worlds',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=r.onblocked=()=>{this.warn();resolve(null);};}catch{this.warn();resolve(null);}});}
  warn(){if(!this.warned){this.warned=true;this.onWarning('世界历史暂时只能保存在本次会话，请导出重要世界。');}}
  merge(old,input){if(input.logsOnly&&old?.envelope)return {...input,...old,...(input.archive?{archive:input.archive}:{})};return {...old,...input};}
  put(record){const input=structuredClone(record);this.queue=this.queue.then(async()=>{const db=await this.db;let previous=this.memory.get(input.id);if(!db){this.memory.set(input.id,this.merge(previous,input));return;}

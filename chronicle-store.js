@@ -1,6 +1,6 @@
 // Full chronicle lives outside frequent physics checkpoints. Writes are queued.
 class ChronicleStore{
- constructor(onWarning=()=>{}){this.onWarning=onWarning;this.warned=false;this.pending=new Map();this.queue=Promise.resolve();this.db=new Promise(resolve=>{try{const req=indexedDB.open('threeBody.chronicles',1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('events')){const s=db.createObjectStore('events',{keyPath:'key'});s.createIndex('world','world');}};req.onsuccess=()=>resolve(req.result);req.onerror=()=>{this.warn();resolve(null);};req.onblocked=()=>{this.warn();resolve(null);};}catch{this.warn();resolve(null);}});}
+ constructor(onWarning=()=>{}){this.onWarning=onWarning;this.warned=false;this.pending=new Map();this.queue=Promise.resolve();this.db=new Promise(resolve=>{try{const req=indexedDB.open('observatory.chronicles.v1',1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('events')){const s=db.createObjectStore('events',{keyPath:'key'});s.createIndex('world','world');}};req.onsuccess=()=>resolve(req.result);req.onerror=()=>{this.warn();resolve(null);};req.onblocked=()=>{this.warn();resolve(null);};}catch{this.warn();resolve(null);}});}
  warn(){if(!this.warned){this.warned=true;this.onWarning('完整档案暂时只能保留在本次会话中，请及时导出文明日志。');}}
  key(world,e){return world+'|'+(Number.isSafeInteger(e.id)?'id:'+e.id:'legacy:'+e.t+'|'+e.kind+'|'+e.text);}
  append(world,events){

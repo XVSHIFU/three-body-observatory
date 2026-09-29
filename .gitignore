@@ -1,4 +1,4 @@
-# Only project source, tests, notices and curated documentation are published.
+# Only project source, notices and curated documentation are published.
 /*
 !/.gitignore
 !/.gitattributes
@@ -7,21 +7,15 @@
 !/build.py
 !/*.js
 !/style.css
-!/wallpaper.template.html
+!/index.template.html
 !/index.html
 !/package.json
-!/test-*.cjs
-!/audit-confined-world.cjs
-!/audit-persistent-world.cjs
 !/export-event-pack.cjs
 !/.github/
 !/scripts/
 !/docs/
 !/assets/
 !/vendor/
-# These tests use local supplied reference packages, not public test fixtures.
-/test-era-observer.cjs
-/test-reviewed-event-bundle.cjs
 /docs/history/
 /assets/*
 !/assets/Rajdhani-Medium.otf
@@ -38,3 +32,5 @@
 .env.*
 !.env.example
 **/node_modules/
+
+!/LICENSE

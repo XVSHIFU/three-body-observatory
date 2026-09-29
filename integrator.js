@@ -2,10 +2,10 @@
  * DOPRI 5(4), local error control, four mutually gravitating bodies.
  * Story years remain a separate, explicitly fictional clock.
  */
-const SCIENCE_MODEL='science-fiction/v3';
+const SCIENCE_MODEL='observatory-physics/v1';
 const SCIENCE_UNITS=Object.freeze({length:'AU',mass:'solar-mass',physicalYearsPerUnit:1/(2*Math.PI),secondsPerUnit:365.25*86400/(2*Math.PI),storyYearsPerUnit:1000});
 function stellarProperties(m){return {radii:m.map(x=>.00465047*x**.8),luminosity:m.map(x=>x**3.5)};}
-class ScientificSimulation {
+class GravityIntegrator {
  constructor(scene,h=.0002,center=true){
   const finite=a=>Array.isArray(a)&&a.every(Number.isFinite);
   if(!scene||!finite(scene.m)||scene.m.length!==3||scene.m.some(m=>m<.08||m>8)||!finite(scene.p)||scene.p.length!==9||!finite(scene.v)||scene.v.length!==9||!finite(scene.observer?.p)||scene.observer.p.length!==3||!finite(scene.observer?.v)||scene.observer.v.length!==3||!Number.isFinite(h)||h<.000005||h>.001)throw Error('新模型初值无效：恒星质量需在 0.08～8 太阳质量之间，并提供行星位置与速度。');
@@ -58,9 +58,9 @@ class ScientificSimulation {
   if(!d||d.model!==SCIENCE_MODEL||!Array.isArray(d.y)||d.y.length!==24||d.y.some(x=>!Number.isFinite(x)||Math.abs(x)>1e6)||!Number.isSafeInteger(d.steps)||d.steps<0||!Number.isFinite(d.t0)||d.t0<0||d.t!==d.t0+d.steps*d.h||!Number.isFinite(d.e0)||!Array.isArray(d.l0)||d.l0.length!==3||!d.l0.every(Number.isFinite)||typeof d.reason!=='string'||d.reason.length>200||!Number.isSafeInteger(d.substeps)||d.substeps<0||!Number.isFinite(d.minStep)||d.minStep<=0||d.minStep>d.h||!Number.isFinite(d.localError)||d.localError<0||d.localError>1)throw Error('新模型物理检查点无效。');
   if(JSON.stringify([...d.p,...d.planet.p,...d.v,...d.planet.v])!==JSON.stringify(d.y))throw Error('检查点天体状态不一致。');
   if(d.event!==null&&(!['planet-contact','stellar-contact'].includes(d.event?.type)||!Array.isArray(d.event.pair)||d.event.pair.length!==2||!d.event.pair.every(i=>Number.isInteger(i)&&i>=0&&i<4)||d.event.pair[0]>=d.event.pair[1]||!Number.isFinite(d.event.at)||d.event.at<d.t||d.event.at>d.t+d.h+1e-12||!d.reason))throw Error('接触事件检查点无效。');
-  const s=new ScientificSimulation({...d,observer:d.planet},d.h,false);
+  const s=new GravityIntegrator({...d,observer:d.planet},d.h,false);
   for(const key of ['t0','steps','t','e0','l0','reason','event','substeps','minStep','localError'])s[key]=structuredClone(d[key]);
   if(Math.abs((s.energy()-s.e0)/Math.max(Math.abs(s.e0),1e-15))>1.01e-5)throw Error('检查点能量误差超出模型容限。');return s;
  }
 }
-if(typeof module!=='undefined')module.exports={ScientificSimulation,SCIENCE_MODEL,SCIENCE_UNITS,stellarProperties};
+if(typeof module!=='undefined')module.exports={GravityIntegrator,SCIENCE_MODEL,SCIENCE_UNITS,stellarProperties};

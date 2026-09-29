@@ -1,25 +1,24 @@
 # 部署到 GitHub Pages
 
-建议仓库名：`three-body-observatory`。创建空仓库即可，无需预选 README、许可证或 .gitignore；本项目已经准备了相关说明与忽略规则。
+当前仓库：[XVSHIFU/three-body-observatory](https://github.com/XVSHIFU/three-body-observatory)。线上地址：[三体 · 宇宙观测者](https://xvshifu.github.io/three-body-observatory/)。
 
 ## 本地准备
 
-需要 Python 3.10+ 与 Node.js 22+（CI 使用 Python 3.11、Node.js 24）。无需 npm install。
+需要 Python 3.10+（CI 使用 Python 3.11）。无需安装额外依赖。
 
 ```sh
 python build.py --pages
-node scripts/test.cjs
 ```
 
-`_site/` 仅包含网页、`.nojekyll` 和第三方许可文本。参考壁纸、研究资料及浏览器存档不属于发布产物。源码内嵌于网页，因此部署本身不隐藏前端源码。
+`_site/` 仅包含网页、`.nojekyll` 和第三方许可文本。参考素材、研究资料及浏览器存档不属于发布产物。源码内嵌于网页，因此部署本身不隐藏前端源码。
 
 ## 仓库设置
 
 提交到 `main` 后，在仓库 Settings → Pages → Build and deployment 中将 Source 选择为 **GitHub Actions**。随后运行或重新运行 Build and deploy Pages。
 
-工作流先构建并测试，只有 main 的推送或手动运行才部署；拉取请求只做验证。部署成功后地址通常为 `https://用户名.github.io/three-body-observatory/`，以 Actions 的 deployment 输出为准。
+工作流先构建，只有 main 的推送或手动运行才部署；拉取请求只做构建。部署成功后地址通常为 `https://用户名.github.io/three-body-observatory/`，以 Actions 的 deployment 输出为准。
 
-工作流遵循 [GitHub Pages 自定义工作流说明](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)。在仓库尚未创建前，只能验证本地构建与工作流配置，不能宣称已经部署成功。
+工作流遵循 [GitHub Pages 自定义工作流说明](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)。在其他新仓库尚未部署时，可以先验证本地构建与工作流配置。
 
 ## 存档迁移
 

@@ -1,8 +1,8 @@
 // Same Newtonian integrator. Once the planet is physically lost, retain the
 // three stars and explicitly omit debris (3e-6 solar masses); never respawn it.
-const PersistentPhysicsBase=typeof module!=='undefined'?require('./science-physics.js').ScientificSimulation:ScientificSimulation;
-class PersistentSimulation extends PersistentPhysicsBase {
- constructor(scene,h=.0002,center=true){super(scene,h,center);this.historyPolicy='persistent-world/v4';this.retiredPlanet=null;}
+const PersistentPhysicsBase=typeof module!=='undefined'?require('./integrator.js').GravityIntegrator:GravityIntegrator;
+class PlanetSystem extends PersistentPhysicsBase {
+ constructor(scene,h=.0002,center=true){super(scene,h,center);this.historyPolicy='observatory-history/v1';this.retiredPlanet=null;}
  get bodyCount(){return this.retiredPlanet?3:4;}
  derivative(y){
   if(!this.retiredPlanet)return super.derivative(y);
@@ -21,9 +21,9 @@ class PersistentSimulation extends PersistentPhysicsBase {
  }
  // Contact is first observed by the civilization layer, then it retires the
  // planet. Do not silently discard the physical event in the stepping routine.
- snapshot(){return {...super.snapshot(),historyPolicy:'persistent-world/v4',retiredPlanet:structuredClone(this.retiredPlanet||null)};}
+ snapshot(){return {...super.snapshot(),historyPolicy:'observatory-history/v1',retiredPlanet:structuredClone(this.retiredPlanet||null)};}
  static restore(d){
-  if(d?.historyPolicy!=='persistent-world/v4')throw Error('持续世界物理版本无效。');
+  if(d?.historyPolicy!=='observatory-history/v1')throw Error('持续世界物理版本无效。');
   const r=d.retiredPlanet;
   if(r!==null&&(!r||!Number.isFinite(r.at)||r.at<0||r.at>d.t||!['行星与恒星接触','潮汐破坏（简化估计）'].includes(r.cause)||r.omittedMass!==3.003e-6||!Number.isFinite(r.energyBefore)||!Array.isArray(r.angularBefore)||r.angularBefore.length!==3||!r.angularBefore.every(Number.isFinite)||d.y?.slice(21).some(x=>x!==0)))throw Error('行星封存状态无效。');
   // The base class validates every original checkpoint field. Its four-body
@@ -39,8 +39,8 @@ class PersistentSimulation extends PersistentPhysicsBase {
    legacy.planet={p:marker,v:[0,0,0]};legacy.observer=structuredClone(legacy.planet);legacy.y.splice(9,3,...marker);
    const probe=new PersistentPhysicsBase({...legacy,observer:legacy.planet},d.h,false);legacy.e0=probe.energy();
   }
-  const s=PersistentPhysicsBase.restore(legacy);Object.setPrototypeOf(s,PersistentSimulation.prototype);s.historyPolicy=d.historyPolicy;s.retiredPlanet=structuredClone(r);s.e0=d.e0;s.l0=[...d.l0];if(r){s.y=[...d.y];s.sync();}
+  const s=PersistentPhysicsBase.restore(legacy);Object.setPrototypeOf(s,PlanetSystem.prototype);s.historyPolicy=d.historyPolicy;s.retiredPlanet=structuredClone(r);s.e0=d.e0;s.l0=[...d.l0];if(r){s.y=[...d.y];s.sync();}
   if(!Number.isFinite(d.e0)||Math.abs((s.energy()-s.e0)/Math.max(Math.abs(s.e0),1e-15))>1.01e-5)throw Error('持续世界守恒误差超出容限。');return s;
  }
 }
-if(typeof module!=='undefined')module.exports={PersistentSimulation};
+if(typeof module!=='undefined')module.exports={PlanetSystem};

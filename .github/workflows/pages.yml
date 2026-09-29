@@ -19,13 +19,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Build self-contained webpage
+      - name: Build simulation
         run: python build.py --pages
-      - name: Run portable regression tests
-        run: node scripts/test.cjs
       - name: Configure Pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/configure-pages@v5

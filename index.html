@@ -115,6 +115,31 @@ fieldset:after{content:"";display:block;clear:both}.toggle{clear:both}.help{font
 #panel header{flex:none}#closePanel{min-width:40px}
 @media(max-width:480px){#panel header{padding:20px}#panel .panel-content{padding-inline:20px}}
 </style><!-- Third-party notices
+Three Body Observatory
+
+MIT License
+
+Copyright (c) 2026 XVSHIFU
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
 Three.js
 
 The MIT License
@@ -257,29 +282,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  <header><div><h2>观测设置</h2><p>文明叙事 · 观测、兴衰与重建</p></div><button id="closePanel" aria-label="关闭设置"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
  <div class="panel-content">
 <fieldset class="time-settings"><legend>时间与演算</legend><div class="range-label"><label for="speed">推进速度</label><output id="speedValue">170 叙事年/秒</output></div><select id="speed"><option value="170" selected>170 年/秒</option><option value="custom">自定义</option></select><div id="customSpeedControl" hidden><label for="customSpeed">自定义速度（叙事年/秒）</label><input id="customSpeed" type="number" min="0.01" step="any" value="170" inputmode="decimal" aria-describedby="customSpeedHelp customSpeedError"><p id="customSpeedHelp" class="help">最低 0.01，不设人为上限；修改后立即生效。实际推进受设备算力限制，不降低计算精度。</p><p id="customSpeedError" class="help" role="alert" hidden>请输入不小于 0.01 的有限数字，当前速度暂时保持不变。</p></div><p class="help">切到后台自动暂停；速度不改变演算精度。</p><div class="button-pair"><button id="panelPause">暂停演算</button><button id="step">单步 +0.2 年</button></div></fieldset>
-<fieldset class="world-settings"><legend>当前世界</legend><p id="cycleStatus" class="help">等待文明苏醒。</p><div class="button-pair"><button id="newWorld">生成随机新世界</button><button id="replayWorld">重演当前初值</button></div><details><summary>种子与初始场景</summary><label for="preset">初始场景</label><select id="preset"><option value="random">随机新世界 · 每次生成新初值</option><option value="spatial">固定空间初值 · 可复现实验</option><option value="eight">八字轨道 · 平面周期</option><option value="triangle">拉格朗日三角 · 平面平衡</option><option value="custom" disabled>自定义 / 导入初值</option></select><p class="help"><span id="modelVersion">文明世界 v5</span></p><p id="modelHelp" class="help"></p><p id="seedInfo" class="help">随机发生在开局，之后按引力演算。</p><h3>指定种子</h3><label for="seedVersion">初值版本</label><select id="seedVersion"><option value="v5">文明世界 · v5</option><option value="v4">持续世界 · v4</option><option value="v3">环境与文明 · v3</option><option value="v2">多结构分布 · v2</option><option value="v1">紧凑分布 · v1</option></select><label for="worldSeed">种子编号</label><input id="worldSeed" type="text" inputmode="numeric" maxlength="10" autocomplete="off"><button id="applySeed" class="wide-button">按种子生成世界</button><p class="help">相同种子、相同生成器版本复现同一组初值。重新打开会继续自动存档；想换一个宇宙，请点“生成随机新世界”。</p></details></fieldset>
+<fieldset class="world-settings"><legend>当前世界</legend><p id="cycleStatus" class="help">等待文明苏醒。</p><div class="button-pair"><button id="newWorld">生成随机新世界</button><button id="replayWorld">重演当前初值</button></div><details><summary>种子与初始场景</summary><p class="help"><span id="modelVersion">三体文明模拟 · 1.0</span></p><p id="modelHelp" class="help"></p><p id="seedInfo" class="help">随机发生在开局，之后按引力演算。</p><h3>指定种子</h3><label for="worldSeed">种子编号</label><input id="worldSeed" type="text" inputmode="numeric" maxlength="10" autocomplete="off"><button id="applySeed" class="wide-button">按种子生成世界</button><p class="help">相同种子复现同一组初值。重新打开会继续自动存档；想换一个宇宙，请点“生成随机新世界”。</p></details></fieldset>
  <details class="settings-group"><summary>视角与跟随</summary><label for="camera">相机</label><select id="camera"><option value="orbit">系统全景 · 自由环绕</option><option value="planet">三体星 · 中景观察</option><option value="free">自由飞行 · WASD / QE</option><option value="0">恒星 α · 中景观察</option><option value="1">恒星 β · 中景观察</option><option value="2">恒星 γ · 中景观察</option></select><label for="frame">显示参考系</label><select id="frame"><option value="inertial">惯性参考系</option><option value="0">恒星 α 平移随动</option><option value="1">恒星 β 平移随动</option><option value="2">恒星 γ 平移随动</option></select><label class="toggle"><span>缓慢自动环绕</span><input type="checkbox" id="autoOrbit" checked></label><p class="help" id="cameraHelp">单击天体选择，点击“观察”平滑靠近；滚轮以鼠标位置为中心缩放。返回全景恢复先前构图。</p></details>
- <details class="settings-group"><summary>画面与性能</summary><label for="bodyScale">天体尺寸</label><select id="bodyScale"><option value="0" selected>观赏比例 · 看清球面</option><option value="1">太阳 / 地球比例 · 1×</option><option value="12">保持大小比 · 统一放大 12×</option></select><p class="help">观赏比例便于看清球面；真实尺寸基准下，行星在全景中很小。显示尺寸不影响轨道。</p><label for="quality">画面质量</label><select id="quality"><option value="eco">节能 · 低像素密度</option><option value="balanced" selected>均衡 · 推荐</option><option value="high">精细 · 高像素密度</option></select><label for="fps">最高帧率</label><select id="fps"><option value="15">15 FPS · 静态桌面</option><option value="30" selected>30 FPS · 日常壁纸</option><option value="60">60 FPS · 流畅交互</option></select><p class="help" id="performanceInfo">渲染与演算分离；降低画质不改变轨道。</p><label class="toggle"><span>天体运动轨迹</span><input type="checkbox" id="trails" checked></label><label class="toggle"><span>恒星标识</span><input type="checkbox" id="showLabels" checked></label><label class="toggle"><span>星空背景</span><input type="checkbox" id="starfield" checked></label><div class="range-label"><label for="glow">恒星辉光</label><output id="glowValue">100%</output></div><input id="glow" type="range" min="0.25" max="1.8" step="0.05" value="1"><div class="range-label"><label for="trailLength">轨迹时长</label><output id="trailValue">12,000 年</output></div><input type="range" id="trailLength" min="2" max="30" step="1" value="12"><p class="help">暖色为恒星，蓝色为行星；旧轨迹逐渐淡出，从本次打开或恢复时开始记录。</p></details>
+ <details class="settings-group"><summary>画面与性能</summary><label for="bodyScale">天体尺寸</label><select id="bodyScale"><option value="0" selected>观赏比例 · 看清球面</option><option value="1">太阳 / 地球比例 · 1×</option><option value="12">保持大小比 · 统一放大 12×</option></select><p class="help">观赏比例便于看清球面；真实尺寸基准下，行星在全景中很小。显示尺寸不影响轨道。</p><label for="quality">画面质量</label><select id="quality"><option value="eco">节能 · 低像素密度</option><option value="balanced" selected>均衡 · 推荐</option><option value="high">精细 · 高像素密度</option></select><label for="fps">最高帧率</label><select id="fps"><option value="15">15 FPS · 节能观测</option><option value="30" selected>30 FPS · 日常观测</option><option value="60">60 FPS · 流畅交互</option></select><p class="help" id="performanceInfo">渲染与演算分离；降低画质不改变轨道。</p><label class="toggle"><span>天体运动轨迹</span><input type="checkbox" id="trails" checked></label><label class="toggle"><span>恒星标识</span><input type="checkbox" id="showLabels" checked></label><label class="toggle"><span>星空背景</span><input type="checkbox" id="starfield" checked></label><div class="range-label"><label for="glow">恒星辉光</label><output id="glowValue">100%</output></div><input id="glow" type="range" min="0.25" max="1.8" step="0.05" value="1"><div class="range-label"><label for="trailLength">轨迹时长</label><output id="trailValue">12,000 年</output></div><input type="range" id="trailLength" min="2" max="30" step="1" value="12"><p class="help">暖色为恒星，蓝色为行星；旧轨迹逐渐淡出，从本次打开或恢复时开始记录。</p></details>
  <details id="civDetails"><summary>文明档案</summary><p id="civilizationHealth" class="help" hidden></p><p id="continuityInfo" class="help" hidden></p><p class="help" id="civSummary">等待观测数据。</p><div class="button-pair"><button id="restartWorld">生成随机新世界</button><button id="exportChronicle">导出文明日志</button></div><label class="toggle"><span>显示文明日志</span><input type="checkbox" id="showChronicle" checked></label><label class="toggle"><span>显示三体星</span><input type="checkbox" id="showPlanet" checked></label><section id="lateEngineering" hidden><h3>长期工程</h3><p id="engineeringJob" class="help"></p><ul id="engineeringFacilities" class="engineering-list"></ul><p id="engineeringResults" class="help"></p><p class="help">工程会消耗资源，可能延期、返工或失败。建成后需维护，失修会削弱庇护、能源与准备能力。远航工程当前为技术验证，不代表已建立星际殖民地。</p></section><section id="eraAssessment" hidden><h3>纪元观测依据</h3><p id="eraReason" class="help"></p><dl class="diagnostics"><div><dt>辐射平衡温度</dt><dd id="eraRadiation">—</dd></div><div><dt>入射辐射</dt><dd id="eraFlux">—</dd></div><div><dt>窗口辐射幅度</dt><dd id="eraSwing">—</dd></div><div><dt>平衡温度跨度</dt><dd id="eraRange">—</dd></div><div><dt>观测窗口完成</dt><dd id="eraCoverage">—</dd></div></dl><p class="help">适宜辐射温区 −55～70℃；观测窗口为 500 叙事年，约 29 个物理日。辐射平衡温度反映当前照射条件，主界面的温度是含蓄热与大气简化效应的地表均温，两者不会立即一致。</p><p class="help">纪元综合温区与近期波动判定，恢复恒纪元需持续趋稳；飞星与凌空单独记录。分类阈值是叙事设定，不能证明轨道混沌，也不会直接终止文明。</p></section><h3>文明存活排行</h3><ol id="civRanking" class="archive-list"></ol><h3>完整事件记录</h3><p id="archiveStatus" class="help">新事件会持续保存在本机，完整历史可导出。</p><ol id="allEvents" class="archive-list"></ol><p class="help">文明在适宜环境中苏醒。知识、资源、协作与避难能力影响事件的可能性；工程可能成功、延期或失败，发展也可能停滞或倒退。随机纪事不会改动天体轨道。</p><p class="help">天文观测来自实际演算，文明纪事采用独立的有种子随机过程。相同世界可以重演，存档保留随机进度；时间流速与帧率不会改变抽签结果。最近 120 条事件随检查点保存，完整事件持续存入本机档案；无法恢复旧版已丢弃的历史。</p></details>
- <details><summary>高级诊断</summary><label for="compare">对照实验（切换将重置）</label><select id="compare"><option value="">关闭</option><option value="same">相同初值</option><option value="perturb">α 的 x 初值 +0.00001</option><option value="half">步长减半对照</option></select><p class="help">虚线圆环标记对照副本，比较同一模拟时刻的对应天体位置。</p><dl class="diagnostics"><div><dt>积分器</dt><dd id="diagIntegrator">DOPRI 5(4) · 自适应</dd></div><div><dt>内部步长</dt><dd id="diagStep">0.0002</dd></div><div><dt>总能量</dt><dd id="diagEnergy">—</dd></div><div><dt>最小间距</dt><dd id="diagDist">—</dd></div><div><dt>物理经过时间</dt><dd id="diagPhysicalTime">—</dd></div><div><dt>角动量相对误差</dt><dd id="diagAngular">—</dd></div><div><dt>对照位置 RMS</dt><dd id="diagCompare">未启用</dd></div></dl><p class="help">v3 使用牛顿四体引力与自适应积分，无牢笼；天体半径用于接触检测。单位为 AU、太阳质量、G=1。一个动力学时间单位约为 58.13 天，另映射为 1000 叙事年。近遇自动细分；误差超限、接触或潮汐破坏估计会暂停。未模拟碎裂、恒星碰撞流体或真实外星生态。历史世界沿用其原有算法。</p></details>
+ <details><summary>高级诊断</summary><label for="compare">对照实验（切换将重置）</label><select id="compare"><option value="">关闭</option><option value="same">相同初值</option><option value="perturb">α 的 x 初值 +0.00001</option><option value="half">步长减半对照</option></select><p class="help">虚线圆环标记对照副本，比较同一模拟时刻的对应天体位置。</p><dl class="diagnostics"><div><dt>积分器</dt><dd id="diagIntegrator">DOPRI 5(4) · 自适应</dd></div><div><dt>内部步长</dt><dd id="diagStep">0.0002</dd></div><div><dt>总能量</dt><dd id="diagEnergy">—</dd></div><div><dt>最小间距</dt><dd id="diagDist">—</dd></div><div><dt>物理经过时间</dt><dd id="diagPhysicalTime">—</dd></div><div><dt>角动量相对误差</dt><dd id="diagAngular">—</dd></div><div><dt>对照位置 RMS</dt><dd id="diagCompare">未启用</dd></div></dl><p class="help">使用四体引力、自适应积分与科幻外围约束；总能量包括约束势能，天体半径用于接触检测。单位为 AU、太阳质量、G=1。一个动力学时间单位约为 58.13 天，另映射为 1000 叙事年。近遇自动细分；误差超限、接触或潮汐破坏估计会暂停。未模拟碎裂、恒星碰撞流体或真实外星生态。</p></details>
  <details id="worldHistory"><summary>世界历史 · 种子与存档</summary><p class="help">每轮世界独立记录，切换前保存检查点，运行中每 15 秒更新。历史保存在当前浏览器与网址下；清理站点数据会丢失，请导出重要世界。旧日志不一定保存了种子或轨道状态。</p><label for="worldHistorySearch">查找种子或世界名称</label><input id="worldHistorySearch" type="search" autocomplete="off"><button id="refreshWorldHistory" class="wide-button">刷新历史列表</button><p id="worldHistoryStatus" class="help" role="status"></p><ul id="worldHistoryList" class="world-history-list"></ul><button id="moreWorlds" class="wide-button" hidden>显示更多</button><section id="historyLog" hidden><h3 id="historyLogTitle"></h3><p id="historyLogStatus" class="help"></p><button id="closeHistoryLog" class="wide-button">收起历史日志</button><ol id="historyLogEvents" class="archive-list"></ol></section></details>
  <details><summary>世界存档与初值</summary><p class="help" id="saveStatus">尚无本机存档。</p><div class="button-pair"><button id="saveWorld">保存检查点</button><button id="loadWorld">读取检查点</button></div><button id="resumeWorld" class="wide-button">恢复上次自动保存</button><p class="help">每 15 秒自动保存本轮状态；手动检查点独立保留。浏览器本地保存可能被清理，长期保留请导出 JSON。</p><div class="button-pair"><button id="export">导出当前状态</button><button id="import">导入世界 / 文明日志</button></div><input id="fileInput" type="file" accept=".json,application/json" hidden><details><summary>编辑自定义初值</summary><label for="sceneEditor">质量 m / 位置 p / 速度 v</label><textarea id="sceneEditor" rows="9" spellcheck="false" aria-describedby="editorHelp"></textarea><p class="help" id="editorHelp">每组三个坐标依次为 x、y、z。应用时暂停并将初值移至质心系。存档导入保持原状态。</p><button id="applyScene" class="wide-button">应用自定义初值</button></details></details>
- <details><summary>操作与参考</summary><p class="help">空格：暂停 / 继续<br>R：重演当前初值　H：隐藏 / 恢复界面<br>F：全屏　Esc：关闭设置<br>自由飞行：拖动转向，WASD 平移，Q / E 升降，Z / C 滚转，Shift 加速。左右拖动绕世界竖直轴旋转，上下拖动绕相机横轴俯仰（约 ±86°，不翻转过顶）；旋转中心为当前观察点。双指以捏合中心缩放。</p><p class="help">球体：Three.js 球面网格。三体星采用原创岩质地貌、山脊断层与深色水域；冰霜、水汽与灼热状态随温度变化。依据小说中的环境描写进行美术演绎，具体地形与颜色并非原著确定地图。恒星为程序化表面。<br>视觉参考：SYKM《三体实时演算》，Workshop 3509243656。数字字体：Rajdhani。物理基线参考《三维三体动力学实验室 · 整合修订版 v2.0》。支持离线运行、文明演变观测与事件日志。</p></details>
+ <details><summary>操作与参考</summary><p class="help">空格：暂停 / 继续<br>R：重演当前初值　H：隐藏 / 恢复界面<br>F：全屏　Esc：关闭设置<br>自由飞行：拖动转向，WASD 平移，Q / E 升降，Z / C 滚转，Shift 加速。左右拖动绕世界竖直轴旋转，上下拖动绕相机横轴俯仰（约 ±86°，不翻转过顶）；旋转中心为当前观察点。双指以捏合中心缩放。</p><p class="help">球体：Three.js 球面网格。三体星采用原创岩质地貌、山脊断层与深色水域；冰霜、水汽与灼热状态随温度变化。依据小说中的环境描写进行美术演绎，具体地形与颜色并非原著确定地图。恒星为程序化表面。<br>视觉参考：SYKM《三体实时演算》，Workshop 3509243656。数字字体：Rajdhani。支持离线运行、文明演变观测与事件日志。</p></details>
  </div>
 </aside>
 <div id="notice" role="status" hidden></div>
-<script id="physics-source" type="text/plain">/* Newtonian point masses, G=1. Fixed-step, double-precision Velocity Verlet. */
-const PRESETS = {
-  spatial: { name: '空间三体', note: '文档 §5.5 · 非周期空间种子', m:[1,1,1], p:[-1,0,0, 1,0,0, 0,1,0], v:[.2,.4,.3, -.3,-.1,.2, .1,-.3,-.5] },
-  eight: { name:'八字轨道', note:'文档 §5.1 · 平面周期轨道', m:[1,1,1], p:[-.97000436,.24308753,0, .97000436,-.24308753,0, 0,0,0], v:[.466203685,.43236573,0, .466203685,.43236573,0, -.93240737,-.86473146,0] },
-  triangle: { name:'拉格朗日三角', note:'文档 §5.2 · 平面相对平衡', m:[1,1,1], p:[1/Math.sqrt(3),0,0,-1/(2*Math.sqrt(3)),.5,0,-1/(2*Math.sqrt(3)),-.5,0], v:[0,1,0,-Math.sqrt(3)/2,-.5,0,Math.sqrt(3)/2,-.5,0] }
-};
-function validateScene(s) {
+<script id="physics-source" type="text/plain">function validateScene(s) {
+  if(s?.model!=='observatory-physics/v1'||s?.historyPolicy!=='observatory-history/v1'||!s?.confinement)throw Error('仅支持当前正式版本的世界初值与存档。');
   if(!s||typeof s!=='object')throw Error('场景必须为 JSON 对象。');
   if(s.observer&&['p','v'].some(k=>!Array.isArray(s.observer[k])||s.observer[k].length!==3||s.observer[k].some(x=>!Number.isFinite(x)||Math.abs(x)>1e6)))throw Error('观察行星初值无效。');
   for (const [key,n] of [['m',3],['p',9],['v',9]]) if (!Array.isArray(s[key]) || s[key].length!==n || s[key].some(x=>!Number.isFinite(x)||Math.abs(x)>1e6)) throw Error('质量需为 3 个数，位置和速度各需 9 个有限数值（绝对值不超过 10⁶）。');
   if(s.m.some(x=>x<=0||x>100)) throw Error('质量必须大于 0 且不超过 100。');
-  for(let i=0;i<3;i++)for(let j=i+1;j<3;j++) if(Math.hypot(...[0,1,2].map(k=>s.p[i*3+k]-s.p[j*3+k]))<(s.model==='science-fiction/v3'?1e-7:.025))throw Error('天体间距过近，无法建立有效初值。');
+  for(let i=0;i<3;i++)for(let j=i+1;j<3;j++) if(Math.hypot(...[0,1,2].map(k=>s.p[i*3+k]-s.p[j*3+k]))<(s.model==='observatory-physics/v1'?1e-7:.025))throw Error('天体间距过近，无法建立有效初值。');
   if(s.h!==undefined&&(!Number.isFinite(s.h)||s.h<.00001||s.h>.001))throw Error('步长必须在 0.00001 至 0.001 之间。');
   if(s.t!==undefined&&(!Number.isFinite(s.t)||s.t<0))throw Error('模拟时间必须为非负有限数。');
   if(s.civilization!==undefined){
@@ -288,53 +308,16 @@ function validateScene(s) {
   }
   return s;
 }
-class Simulation {
-  constructor(scene,h=.0002,center=true){
-    validateScene(scene); this.m=Float64Array.from(scene.m); this.p=Float64Array.from(scene.p);this.v=Float64Array.from(scene.v);this.h=h;this.steps=0;this.t0=scene.t||0;this.t=this.t0;this.reason='';
-    if(center){let M=this.m.reduce((a,b)=>a+b,0);for(let k=0;k<3;k++){let r=0,v=0;for(let i=0;i<3;i++){r+=this.m[i]*this.p[i*3+k];v+=this.m[i]*this.v[i*3+k];}for(let i=0;i<3;i++){this.p[i*3+k]-=r/M;this.v[i*3+k]-=v/M;}}}
-    this.a=this.accel(this.p);this.e0=this.energy();
-  }
-  accel(p){const a=new Float64Array(9);for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){let d=[0,1,2].map(k=>p[j*3+k]-p[i*3+k]),r=Math.hypot(...d),f=1/(r*r*r);for(let k=0;k<3;k++){a[i*3+k]+=this.m[j]*d[k]*f;a[j*3+k]-=this.m[i]*d[k]*f;}}return a;}
-  energy(){let e=0;for(let i=0;i<3;i++){for(let k=0;k<3;k++)e+=.5*this.m[i]*this.v[i*3+k]**2;for(let j=i+1;j<3;j++)e-=this.m[i]*this.m[j]/Math.hypot(...[0,1,2].map(k=>this.p[i*3+k]-this.p[j*3+k]));}return e;}
-  minDist(p=this.p){let r=Infinity;for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)r=Math.min(r,Math.hypot(...[0,1,2].map(k=>p[i*3+k]-p[j*3+k])));return r;}
-  step(){
-    if(this.reason)return false;
-    const h=this.h,p=this.p.map((x,k)=>x+h*this.v[k]+.5*h*h*this.a[k]);
-    // Stop conservatively before a close passage, checking the whole position chord.
-    let swept=Infinity;
-    for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){
-      const r=[0,1,2].map(k=>this.p[j*3+k]-this.p[i*3+k]);const d=[0,1,2].map(k=>p[j*3+k]-p[i*3+k]-r[k]);
-      const dd=d.reduce((s,x)=>s+x*x,0),u=dd?Math.max(0,Math.min(1,-r.reduce((s,x,k)=>s+x*d[k],0)/dd)):0;
-      swept=Math.min(swept,Math.hypot(...r.map((x,k)=>x+u*d[k])));
-    }
-    if(swept<.025){this.reason='近遇保护：间距小于 0.025。已暂停，保留最后安全状态。';return false;}
-    const a=this.accel(p),v=this.v.map((x,k)=>x+.5*h*(this.a[k]+a[k]));
-    if([...p,...v].some(x=>!Number.isFinite(x))){this.reason='数值异常，已保留最后安全状态。';return false;}
-    if(Math.max(...p.map(Math.abs))>1e6){this.reason='数值范围保护（10⁶）：演算暂停，未判定文明毁灭。请导出检查点。';return false;}
-    this.p=p;this.v=v;this.a=a;this.steps++;this.t=this.t0+this.steps*h;return true;
-  }
-  snapshot(){const e=this.energy();return {m:[...this.m],p:[...this.p],v:[...this.v],t:this.t,h:this.h,e,de:(e-this.e0)/Math.max(Math.abs(this.e0),1e-15),r:this.minDist(),reason:this.reason};}
-  checkpoint(){return {...this.snapshot(),t0:this.t0,steps:this.steps,a:[...this.a],e0:this.e0};}
-  static restore(data){
-    // Comparison runs may use half of the smallest user-facing step.
-    if(!data||!Number.isFinite(data.h)||data.h<.000005||data.h>.001)throw Error('检查点步长无效。');
-    validateScene({...data,h:Math.max(.00001,data.h)});
-    if(!Number.isSafeInteger(data.steps)||data.steps<0||!Number.isFinite(data.t0)||data.t0<0||data.t!==data.t0+data.steps*data.h||!Number.isFinite(data.e0)||!Array.isArray(data.a)||data.a.length!==9||data.a.some(x=>!Number.isFinite(x))||typeof data.reason!=='string'||data.reason.length>200)throw Error('物理检查点无效。');
-    const sim=new Simulation({...data,h:Math.max(.00001,data.h)},data.h,false),acceleration=sim.accel(sim.p);
-    if(data.a.some((x,k)=>Math.abs(x-acceleration[k])>1e-12*Math.max(1,Math.abs(x))))throw Error('检查点加速度与坐标不一致。');
-    sim.t0=data.t0;sim.steps=data.steps;sim.t=data.t;sim.a=Float64Array.from(data.a);sim.e0=data.e0;sim.reason=data.reason.startsWith('天体已离开观测范围（80）')?'':data.reason;return sim;
-  }
-}
-if(typeof module!=='undefined')module.exports={Simulation,PRESETS,validateScene};
+if(typeof module!=='undefined')module.exports={validateScene};
 
 /* AU, solar masses, G=1: one dynamical time unit = 365.25/(2*pi) days.
  * DOPRI 5(4), local error control, four mutually gravitating bodies.
  * Story years remain a separate, explicitly fictional clock.
  */
-const SCIENCE_MODEL='science-fiction/v3';
+const SCIENCE_MODEL='observatory-physics/v1';
 const SCIENCE_UNITS=Object.freeze({length:'AU',mass:'solar-mass',physicalYearsPerUnit:1/(2*Math.PI),secondsPerUnit:365.25*86400/(2*Math.PI),storyYearsPerUnit:1000});
 function stellarProperties(m){return {radii:m.map(x=>.00465047*x**.8),luminosity:m.map(x=>x**3.5)};}
-class ScientificSimulation {
+class GravityIntegrator {
  constructor(scene,h=.0002,center=true){
   const finite=a=>Array.isArray(a)&&a.every(Number.isFinite);
   if(!scene||!finite(scene.m)||scene.m.length!==3||scene.m.some(m=>m<.08||m>8)||!finite(scene.p)||scene.p.length!==9||!finite(scene.v)||scene.v.length!==9||!finite(scene.observer?.p)||scene.observer.p.length!==3||!finite(scene.observer?.v)||scene.observer.v.length!==3||!Number.isFinite(h)||h<.000005||h>.001)throw Error('新模型初值无效：恒星质量需在 0.08～8 太阳质量之间，并提供行星位置与速度。');
@@ -387,18 +370,18 @@ class ScientificSimulation {
   if(!d||d.model!==SCIENCE_MODEL||!Array.isArray(d.y)||d.y.length!==24||d.y.some(x=>!Number.isFinite(x)||Math.abs(x)>1e6)||!Number.isSafeInteger(d.steps)||d.steps<0||!Number.isFinite(d.t0)||d.t0<0||d.t!==d.t0+d.steps*d.h||!Number.isFinite(d.e0)||!Array.isArray(d.l0)||d.l0.length!==3||!d.l0.every(Number.isFinite)||typeof d.reason!=='string'||d.reason.length>200||!Number.isSafeInteger(d.substeps)||d.substeps<0||!Number.isFinite(d.minStep)||d.minStep<=0||d.minStep>d.h||!Number.isFinite(d.localError)||d.localError<0||d.localError>1)throw Error('新模型物理检查点无效。');
   if(JSON.stringify([...d.p,...d.planet.p,...d.v,...d.planet.v])!==JSON.stringify(d.y))throw Error('检查点天体状态不一致。');
   if(d.event!==null&&(!['planet-contact','stellar-contact'].includes(d.event?.type)||!Array.isArray(d.event.pair)||d.event.pair.length!==2||!d.event.pair.every(i=>Number.isInteger(i)&&i>=0&&i<4)||d.event.pair[0]>=d.event.pair[1]||!Number.isFinite(d.event.at)||d.event.at<d.t||d.event.at>d.t+d.h+1e-12||!d.reason))throw Error('接触事件检查点无效。');
-  const s=new ScientificSimulation({...d,observer:d.planet},d.h,false);
+  const s=new GravityIntegrator({...d,observer:d.planet},d.h,false);
   for(const key of ['t0','steps','t','e0','l0','reason','event','substeps','minStep','localError'])s[key]=structuredClone(d[key]);
   if(Math.abs((s.energy()-s.e0)/Math.max(Math.abs(s.e0),1e-15))>1.01e-5)throw Error('检查点能量误差超出模型容限。');return s;
  }
 }
-if(typeof module!=='undefined')module.exports={ScientificSimulation,SCIENCE_MODEL,SCIENCE_UNITS,stellarProperties};
+if(typeof module!=='undefined')module.exports={GravityIntegrator,SCIENCE_MODEL,SCIENCE_UNITS,stellarProperties};
 
 // Same Newtonian integrator. Once the planet is physically lost, retain the
 // three stars and explicitly omit debris (3e-6 solar masses); never respawn it.
-const PersistentPhysicsBase=typeof module!=='undefined'?require('./science-physics.js').ScientificSimulation:ScientificSimulation;
-class PersistentSimulation extends PersistentPhysicsBase {
- constructor(scene,h=.0002,center=true){super(scene,h,center);this.historyPolicy='persistent-world/v4';this.retiredPlanet=null;}
+const PersistentPhysicsBase=typeof module!=='undefined'?require('./integrator.js').GravityIntegrator:GravityIntegrator;
+class PlanetSystem extends PersistentPhysicsBase {
+ constructor(scene,h=.0002,center=true){super(scene,h,center);this.historyPolicy='observatory-history/v1';this.retiredPlanet=null;}
  get bodyCount(){return this.retiredPlanet?3:4;}
  derivative(y){
   if(!this.retiredPlanet)return super.derivative(y);
@@ -417,9 +400,9 @@ class PersistentSimulation extends PersistentPhysicsBase {
  }
  // Contact is first observed by the civilization layer, then it retires the
  // planet. Do not silently discard the physical event in the stepping routine.
- snapshot(){return {...super.snapshot(),historyPolicy:'persistent-world/v4',retiredPlanet:structuredClone(this.retiredPlanet||null)};}
+ snapshot(){return {...super.snapshot(),historyPolicy:'observatory-history/v1',retiredPlanet:structuredClone(this.retiredPlanet||null)};}
  static restore(d){
-  if(d?.historyPolicy!=='persistent-world/v4')throw Error('持续世界物理版本无效。');
+  if(d?.historyPolicy!=='observatory-history/v1')throw Error('持续世界物理版本无效。');
   const r=d.retiredPlanet;
   if(r!==null&&(!r||!Number.isFinite(r.at)||r.at<0||r.at>d.t||!['行星与恒星接触','潮汐破坏（简化估计）'].includes(r.cause)||r.omittedMass!==3.003e-6||!Number.isFinite(r.energyBefore)||!Array.isArray(r.angularBefore)||r.angularBefore.length!==3||!r.angularBefore.every(Number.isFinite)||d.y?.slice(21).some(x=>x!==0)))throw Error('行星封存状态无效。');
   // The base class validates every original checkpoint field. Its four-body
@@ -435,19 +418,19 @@ class PersistentSimulation extends PersistentPhysicsBase {
    legacy.planet={p:marker,v:[0,0,0]};legacy.observer=structuredClone(legacy.planet);legacy.y.splice(9,3,...marker);
    const probe=new PersistentPhysicsBase({...legacy,observer:legacy.planet},d.h,false);legacy.e0=probe.energy();
   }
-  const s=PersistentPhysicsBase.restore(legacy);Object.setPrototypeOf(s,PersistentSimulation.prototype);s.historyPolicy=d.historyPolicy;s.retiredPlanet=structuredClone(r);s.e0=d.e0;s.l0=[...d.l0];if(r){s.y=[...d.y];s.sync();}
+  const s=PersistentPhysicsBase.restore(legacy);Object.setPrototypeOf(s,PlanetSystem.prototype);s.historyPolicy=d.historyPolicy;s.retiredPlanet=structuredClone(r);s.e0=d.e0;s.l0=[...d.l0];if(r){s.y=[...d.y];s.sync();}
   if(!Number.isFinite(d.e0)||Math.abs((s.energy()-s.e0)/Math.max(Math.abs(s.e0),1e-15))>1.01e-5)throw Error('持续世界守恒误差超出容限。');return s;
  }
 }
-if(typeof module!=='undefined')module.exports={PersistentSimulation};
+if(typeof module!=='undefined')module.exports={PlanetSystem};
 
 // Fictional, translation-invariant outer potential. No resets or random kicks.
-const ConfinedBase=typeof module!=='undefined'?require('./persistent-physics.js').PersistentSimulation:PersistentSimulation;
-class ConfinedSimulation extends ConfinedBase {
+const ConfinedBase=typeof module!=='undefined'?require('./planet-system.js').PlanetSystem:PlanetSystem;
+class Simulation extends ConfinedBase {
  constructor(scene,h=.0002,center=true){
   super(scene,h,center);
-  if(scene.model!=='science-fiction/v3'||scene.historyPolicy!=='persistent-world/v4')throw Error('外围约束需要持续世界的物理与文明规则。');
-  this.confinement=ConfinedSimulation.validateConstraint(scene.confinement);
+  if(scene.model!=='observatory-physics/v1'||scene.historyPolicy!=='observatory-history/v1')throw Error('外围约束需要持续世界的物理与文明规则。');
+  this.confinement=Simulation.validateConstraint(scene.confinement);
   this.e0=this.energy();
  }
  static validateConstraint(c){
@@ -468,17 +451,17 @@ class ConfinedSimulation extends ConfinedBase {
  energy(y=this.y){return super.energy(y)+(this.confinement?this.field(y).potential:0);}
  snapshot(){return {...super.snapshot(),...(this.confinement?{confinement:{...this.confinement},energyConvention:'gravity-plus-confinement/v1'}:{})};}
  static restore(d){
-  const constraint=ConfinedSimulation.validateConstraint(d.confinement);
+  const constraint=Simulation.validateConstraint(d.confinement);
   if(d.energyConvention!=='gravity-plus-confinement/v1')throw Error('约束能量版本无效。');
   // Validate the old checkpoint contract with its gravitational energy; then
   // independently validate the saved total energy including the outer potential.
-  const probe=Object.create(ConfinedSimulation.prototype);probe.m=Float64Array.from(d.m||[]);probe.planetMass=3.003e-6;probe.y=d.y;probe.retiredPlanet=d.retiredPlanet;probe.confinement=constraint;
+  const probe=Object.create(Simulation.prototype);probe.m=Float64Array.from(d.m||[]);probe.planetMass=3.003e-6;probe.y=d.y;probe.retiredPlanet=d.retiredPlanet;probe.confinement=constraint;
   const legacy={...d,e0:ConfinedBase.prototype.energy.call(probe)};
-  const s=ConfinedBase.restore(legacy);Object.setPrototypeOf(s,ConfinedSimulation.prototype);s.confinement=constraint;s.e0=d.e0;
+  const s=ConfinedBase.restore(legacy);Object.setPrototypeOf(s,Simulation.prototype);s.confinement=constraint;s.e0=d.e0;
   if(!Number.isFinite(s.e0)||Math.abs((s.energy()-s.e0)/Math.max(Math.abs(s.e0),1e-15))>1.01e-5)throw Error('外围约束总能量误差超出容限。');return s;
  }
 }
-if(typeof module!=='undefined')module.exports={ConfinedSimulation};
+if(typeof module!=='undefined')module.exports={Simulation};
 </script>
 <script id="worker-source" type="text/plain">// Revised and expanded event catalog. Existing IDs and outcome/candidate slots preserved.
 // Source: user editing pack; review metadata lives in audit.json, not in runtime fields.
@@ -2499,42 +2482,9 @@ class NarrativeEngine{
 }
 if(typeof module!=='undefined')module.exports={NarrativeEngine,STORY_NAMES,storyHash};
 
-/* Deterministic civilization narrative driven by the observed environment.
- * A massless observer planet does not change the three-star experiment.
- * Story years are explicitly fictional: 1000 story years = 1 simulation unit.
- */
 const StoryAPI=typeof module!=='undefined'?require('./narrative-engine.js'):{NarrativeEngine,STORY_NAMES,storyHash};
-const CIV_RULES=Object.freeze({version:1,yearsPerUnit:1000,birthDuration:.05,low:-100,high:200,stableLow:-55,stableHigh:70,flyingTemp:-70,flyingDistance:2,overhead:.3,tear:.21,collision:.2,escape:80,luminosity:[1.5,.5,.1],distanceScale:7});
-function eraNarrative(c){
- if(c.era==='恒纪元')return '恒纪元到来，地表重新容许复苏与建设；没有人知道这段安宁会持续多久。';
- if(c.era.includes('凌空'))return c.era+'：恒星逼近，强光覆盖地表，阴影成为最后的庇护。';
- if(c.era.includes('飞星'))return c.era+'：太阳退成遥远的光点，地表持续冷却，漫长的寒夜正在降临。';
- return c.temperature< -50?'乱纪元降临，严寒迫使地表活动收缩，地下庇护所等待下一次转暖。':'乱纪元降临，日照失去稳定节律，文明必须在复苏与避难之间寻找生机。';
-}
-function ruinNarrative(c){
- if(c.cause.includes('撕裂'))return '引力灾变撕开了文明赖以生存的世界，地下庇护所也未能幸免。';
- if(c.cause.includes('相撞'))return '恒星系统发生灾变，最后的观测记录停在了异常天光之中。';
- if(c.cause.includes('逃逸'))return '行星远离了熟悉的星空，文明的信号消失在深空。';
- return c.temperature<0?'寒冷越过生存极限，复苏再未发生；城市与未完成的星图一同封入冰层。':'酷热越过生存极限，避难所失去了庇护作用，只留下无声的城市遗迹。';
-}
-function civilizationClimate(distances,starDistances,rules=CIV_RULES){
- const flux=distances.reduce((s,d,i)=>s+1361*rules.luminosity[i]/(Math.max(.01,d)*1e12/rules.distanceScale/1.496e11)**2,0);
- const base=(flux*.7/(4*5.67e-8))**.25-273.15;
- const albedo=.3+.3*Math.min(1,Math.max(0,-base/20));
- const temperature=(flux*(1-albedo)/(4*5.67e-8))**.25-273.15;
- const overhead=distances.filter(d=>d<rules.overhead).length;
- const flying=temperature<rules.flyingTemp?distances.filter(d=>d>rules.flyingDistance).length:0;
- const era=overhead?['','巨日凌空','双日凌空','三日凌空'][overhead]:flying?['','飞星','双飞星','三飞星'][flying]:temperature>=rules.stableLow&&temperature<=rules.stableHigh?'恒纪元':'乱纪元';
- const near=distances.indexOf(Math.min(...distances));
- let cause='',terminal=false;
- if(distances[near]<rules.tear){cause='大撕裂（恒星 '+['α','β','γ'][near]+'）';terminal=true;}
- else if(distances[near]<rules.collision){cause='行星与恒星 '+['α','β','γ'][near]+' 相撞';terminal=true;}
- else if(starDistances.some(d=>d<rules.collision)){const pair=starDistances.findIndex(d=>d<rules.collision);cause='恒星相撞（'+['α 与 β','α 与 γ','β 与 γ'][pair]+'，触发叙事距离阈值）';terminal=true;}
- else if(temperature<rules.low)cause=flying?era+'（低温）':'低温';
- else if(temperature>rules.high)cause=overhead?era+'（高温）':'高温';
- return {temperature,flux,era,bodyState:temperature>=-50&&temperature<=70?'浸泡':'脱水',cause,terminal,planetDistances:[...distances],starDistances:[...starDistances]};
-}
-class Civilization {
+const CIV_RULES=Object.freeze({version:1,yearsPerUnit:1000,birthDuration:.075,luminosity:[1.5,.5,.1]});
+class StoryState {
  constructor(sim,source,center=true){
   this.rules={...CIV_RULES,luminosity:[...CIV_RULES.luminosity]};
   this.p=[...(source.observer?.p||[.05,-.05,0])];this.v=[...(source.observer?.v||[0,0,0])];
@@ -2545,51 +2495,16 @@ class Civilization {
   this.story={growth:0,stage:0,body:'',lastEvent:sim.t};
   this.emit(sim.t,'开始观测三体世界。等待适宜环境中的文明苏醒。','observation');this.observe(sim);
  }
- accel(p,stars,m){let a=[0,0,0];for(let i=0;i<3;i++){const d=p.map((x,k)=>stars[i*3+k]-x),r=Math.hypot(...d);for(let k=0;k<3;k++)a[k]+=m[i]*d[k]/Math.max(r,.01)**3;}return a;}
- advance(oldStars,sim){
-  if(this.terminal)return;
-  const h=sim.h,a=this.accel(this.p,oldStars,sim.m),next=this.p.map((x,k)=>x+h*this.v[k]+.5*h*h*a[k]);
-  const an=this.accel(next,sim.p,sim.m),v=this.v.map((x,k)=>x+.5*h*(a[k]+an[k]));
-  if([...next,...v].some(x=>!Number.isFinite(x))){this.terminal=true;this.emit(sim.t,'文明观察暂停：行星数值异常；未判定文明毁灭。','observation');return;}
-  this.p=next;this.v=v;this.observe(sim);
- }
  emit(t,text,kind,meta={}){const entry={t,year:t*this.rules.yearsPerUnit,text,kind,id:++this.eventSerial,...meta};this.logs.unshift(entry);this.logs.length=Math.min(this.logs.length,120);this.outbox.push(entry);}
  drainEvents(){const events=this.outbox;this.outbox=[];return events;}
- observe(sim){
-  const dt=Math.max(0,sim.t-this.lastT);this.lastT=sim.t;this.t=sim.t;
-  const distances=[0,1,2].map(i=>Math.hypot(...this.p.map((x,k)=>x-sim.p[i*3+k])));
-  const pairs=[[0,1],[0,2],[1,2]].map(([i,j])=>Math.hypot(...[0,1,2].map(k=>sim.p[i*3+k]-sim.p[j*3+k])));
-  const c=civilizationClimate(distances,pairs,this.rules);this.climate=c;
-  // Distance from an arbitrary origin is not a death or escape criterion.
-  this.updateLife(c,sim.t,dt,sim);
- }
- updateLife(c,t,dt,sim=null){
-  this.t=t;this.climate=c;
-  if(c.era!==this.lastEra){this.emit(t,eraNarrative(c),'era');this.lastEra=c.era;}
-  if(c.cause){
-   this.suitable=0;
-   if(this.alive){const record={number:this.number,start:this.born,end:t,lifespan:(t-this.born)*this.rules.yearsPerUnit,cause:c.cause};this.records.unshift(record);this.records.length=Math.min(this.records.length,100);this.lastDeath=record;
-    const stage=StoryAPI.STORY_NAMES[this.story.stage]||'复苏初期';this.narrative.jobs=[];
-    this.emit(t,`第${this.number}号文明毁灭于${c.cause}，存活${record.lifespan.toFixed(1)}叙事年，止步于${stage}。${ruinNarrative(c)}`,'death');this.number++;this.alive=false;
-   }
-   if(c.terminal&&!this.terminal){this.terminal=true;this.emit(t,c.cause+'；本轮文明叙事终止，恒星演算继续。可生成新世界或重演当前初值。','terminal');}
-  }else if(!this.terminal&&!this.alive){this.suitable+=dt;if(this.suitable+1e-12>=this.rules.birthDuration){this.alive=true;this.born=t;this.suitable=0;this.story={growth:0,stage:0,body:c.bodyState,lastEvent:t};this.narrative=new StoryAPI.NarrativeEngine(this.narrativeSeed,this.number,t);this.emit(t,`第${this.number}号文明建立。`+(c.bodyState==='脱水'?'居民仍需以脱水休眠度过恶劣环境，庇护所保存着最初的知识与复苏的希望。':this.number>1?'后来者在遗迹旁点燃火光，开始记录属于自己的天空。':'第一批复苏者走出庇护所，在尚可生存的地表点燃火光。'),'birth');}}
-  else if(!this.terminal&&this.alive){
-   const s=this.story;
-   if(c.era==='恒纪元'&&c.bodyState==='浸泡')s.growth+=dt*this.rules.yearsPerUnit;
-   if(s.body!==c.bodyState&&(t-s.lastEvent)*this.rules.yearsPerUnit>=50){
-    this.emit(t,`第${this.number}号文明：`+(c.bodyState==='脱水'?'地表已不适宜活动，居民脱水休眠，守护者封闭庇护所，等待复苏的时机。':'环境重新容许浸泡复苏，庇护所开启，幸存者修补聚落并续写中断的观测记录。'),'observation');s.body=c.bodyState;s.lastEvent=t;
-   }
-   this.narrative.advance(this,t,sim);
-  }
- }
+ observe(){}
  snapshot(){return {observationVersion:2,narrativeSeed:this.narrativeSeed,eventSerial:this.eventSerial,narrative:this.narrative.snapshot(),rules:this.rules,planet:{p:[...this.p],v:[...this.v]},t:this.t,number:this.number,alive:this.alive,born:this.born,terminal:this.terminal,climate:this.climate,lastDeath:this.lastDeath,logs:this.logs,records:this.records,lifespan:this.alive?(this.t-this.born)*this.rules.yearsPerUnit:0,suitable:this.suitable,lastT:this.lastT,lastEra:this.lastEra,story:{...this.story},stageName:StoryAPI.STORY_NAMES[this.story.stage]||'复苏初期'};}
- static restore(data,sim,{recoverEscape=false}={}){
+ static restore(data,sim){
   const finite=x=>Number.isFinite(x)&&Math.abs(x)<=1e12,text=x=>typeof x==='string'&&x.length<=500;
   const record=r=>r&&Number.isSafeInteger(r.number)&&r.number>0&&[r.start,r.end,r.lifespan].every(finite)&&r.end>=r.start&&r.lifespan>=0&&text(r.cause);
-  if(!data||JSON.stringify(data.rules)!==JSON.stringify({...CIV_RULES,luminosity:[...CIV_RULES.luminosity]})||!Number.isSafeInteger(data.number)||data.number<1||![data.t,data.born,data.suitable,data.lastT].every(finite)||data.t<0||data.t>sim.t||data.born>data.t||data.suitable<0||data.suitable>CIV_RULES.birthDuration||data.lastT!==data.t||(!data.terminal&&data.t!==sim.t)||typeof data.alive!=='boolean'||typeof data.terminal!=='boolean'||!text(data.lastEra)||!Array.isArray(data.logs)||data.logs.length>120||data.logs.some(e=>!finite(e.t)||!finite(e.year)||!text(e.text)||!['observation','era','birth','death','terminal','civilization','astronomy'].includes(e.kind))||!Array.isArray(data.records)||data.records.length>100||data.records.some(r=>!record(r))||(data.lastDeath!==null&&!record(data.lastDeath))||!data.climate||!finite(data.climate.temperature)||!finite(data.climate.flux)||!text(data.climate.era)||!text(data.climate.bodyState)||!text(data.climate.cause)||typeof data.climate.terminal!=='boolean')throw Error('文明检查点不完整或规则版本不兼容。');
+  if(!data?.story||!data?.narrative||!Number.isSafeInteger(data?.eventSerial)||!Number.isInteger(data?.narrativeSeed)||JSON.stringify(data.rules)!==JSON.stringify({...CIV_RULES,luminosity:[...CIV_RULES.luminosity]})||!Number.isSafeInteger(data.number)||data.number<1||![data.t,data.born,data.suitable,data.lastT].every(finite)||data.t<0||data.t>sim.t||data.born>data.t||data.suitable<0||data.suitable>CIV_RULES.birthDuration||data.lastT!==data.t||(!data.terminal&&data.t!==sim.t)||typeof data.alive!=='boolean'||typeof data.terminal!=='boolean'||!text(data.lastEra)||!Array.isArray(data.logs)||data.logs.length>120||data.logs.some(e=>!finite(e.t)||!finite(e.year)||!text(e.text)||!['observation','era','birth','death','terminal','civilization','astronomy'].includes(e.kind))||!Array.isArray(data.records)||data.records.length>100||data.records.some(r=>!record(r))||(data.lastDeath!==null&&!record(data.lastDeath))||!data.climate||!finite(data.climate.temperature)||!finite(data.climate.flux)||!text(data.climate.era)||!text(data.climate.bodyState)||!text(data.climate.cause)||typeof data.climate.terminal!=='boolean')throw Error('文明检查点不完整或规则版本不兼容。');
   if(!data.planet||['p','v'].some(k=>!Array.isArray(data.planet[k])||data.planet[k].length!==3||data.planet[k].some(x=>!finite(x)||Math.abs(x)>1e6)))throw Error('行星检查点无效。');
-  const c=Object.create(Civilization.prototype);
+  const c=Object.create(StoryState.prototype);
   for(const key of ['rules','t','number','alive','born','terminal','climate','lastDeath','logs','records','suitable','lastT','lastEra'])c[key]=structuredClone(data[key]);
   if(data.story!==undefined){const s=data.story;if(!s||!finite(s.growth)||s.growth<0||!Number.isInteger(s.stage)||s.stage<0||s.stage>8||!['','浸泡','脱水'].includes(s.body)||!finite(s.lastEvent)||s.lastEvent<0||s.lastEvent>data.t)throw Error('文明叙事进度无效。');c.story={growth:s.growth,stage:s.stage,body:s.body,lastEvent:s.lastEvent};}
   else c.story={growth:0,stage:0,body:data.climate.bodyState,lastEvent:data.t};
@@ -2598,22 +2513,10 @@ class Civilization {
   c.narrativeSeed=Number.isInteger(data.narrativeSeed)?data.narrativeSeed:StoryAPI.storyHash(JSON.stringify([sim.m,sim.p,data.born,data.number]));
   c.narrative=data.narrative?StoryAPI.NarrativeEngine.restore(data.narrative,data.t):new StoryAPI.NarrativeEngine(c.narrativeSeed,c.number,data.t,c.story.stage);
   if(data.narrative&&c.alive&&!c.terminal&&c.narrative.nextTick!==Math.floor((data.t+1e-10)/.05)+1)throw Error('文明随机时钟与检查点时间不一致。');
-  if(recoverEscape&&data.terminal&&data.climate.cause==='天体逃逸'&&data.observationVersion!==2){
-   if(Math.abs(sim.t-data.t)>sim.h*.1)throw Error('恢复逃逸误判需要对齐恒星与行星时间。');
-   const record=c.records.find(r=>r.cause==='天体逃逸'&&Math.abs(r.end-data.t)<1e-8);
-   if(record){c.number=record.number;c.born=record.start;c.alive=true;c.records=c.records.filter(r=>r!==record);c.lastDeath=c.records[0]||null;}
-   c.terminal=false;
-   for(const e of c.logs)if(['death','terminal'].includes(e.kind)&&e.text.includes('天体逃逸')&&Math.abs(e.t-data.t)<1e-8)e.superseded=true;
-   c.narrative=new StoryAPI.NarrativeEngine(c.narrativeSeed,c.number,data.t,c.story.stage);
-   const distances=[0,1,2].map(i=>Math.hypot(...c.p.map((x,k)=>x-sim.p[i*3+k]))),pairs=[[0,1],[0,2],[1,2]].map(([i,j])=>Math.hypot(...[0,1,2].map(k=>sim.p[i*3+k]-sim.p[j*3+k])));
-   c.climate=civilizationClimate(distances,pairs,c.rules);c.lastEra=c.climate.era;
-   c.emit(c.t,'记录更正：旧版把越过观测边界误记为文明毁灭。该记录已撤销判定，恒星与行星从此刻重新接续；此前历史保留。','observation',{eventId:'escape_correction'});
-  }
-  if(!data.narrative&&!c.terminal)c.emit(c.t,'文明纪事已接续新的随机事件规则。从当前时刻开始记录，过去的空白不作追补。','observation',{eventId:'narrative_upgrade'});
   return c;
  }
 }
-if(typeof module!=='undefined')module.exports={Civilization,civilizationClimate,CIV_RULES};
+if(typeof module!=='undefined')module.exports={StoryState,CIV_RULES};
 
 // Fictional engineering economy, deterministic on a separate 50-story-year clock.
 const LATE_PROJECTS=[
@@ -2742,12 +2645,12 @@ if(typeof module!=='undefined')module.exports={EraObserver,ERA_RULES,radiationTe
  * Resource/health rates run on story time. Climate runs on dynamical (physical) time.
  * This is a reduced energy balance model, not a general circulation model.
  */
-const ScienceBase=typeof module!=='undefined'?require('./civilization.js'):{Civilization,CIV_RULES};
+const ScienceBase=typeof module!=='undefined'?require('./story-state.js'):{StoryState,CIV_RULES};
 const ScienceStory=typeof module!=='undefined'?require('./narrative-engine.js'):{NarrativeEngine,STORY_NAMES};
-const SciencePhysics=typeof module!=='undefined'?require('./science-physics.js'):{SCIENCE_UNITS};
+const SciencePhysics=typeof module!=='undefined'?require('./integrator.js'):{SCIENCE_UNITS};
 const EngineeringAPI=typeof module!=='undefined'?require('./late-engineering.js'):{LateEngineering};
 const EraAPI=typeof module!=='undefined'?require('./era-observer.js'):{EraObserver,radiationTemperature,observedSky};
-const ECO_RULES=Object.freeze({version:3,yearsPerUnit:1000,birthDuration:.075,low:-100,high:200,stableLow:-55,stableHigh:70,heatCapacity:2e8,emissivity:.78,planetMass:3.003e-6,planetRadius:4.2635e-5});
+const ECO_RULES=Object.freeze({version:1,yearsPerUnit:1000,birthDuration:.075,low:-100,high:200,stableLow:-55,stableHigh:70,heatCapacity:2e8,emissivity:.78,planetMass:3.003e-6,planetRadius:4.2635e-5});
 const ecoClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function radiativeFlux(distances,luminosity){return distances.reduce((sum,r,i)=>sum+1361*luminosity[i]/Math.max(r,1e-7)**2,0);}
 function surfaceAlbedo(k){return .3+.3*ecoClamp((273.15-k)/20,0,1);}
@@ -2757,13 +2660,13 @@ function thermalStep(k,flux,dt,rules=ECO_RULES){
  let next=k;for(let i=0;i<8;i++){const f=next-k-seconds*(absorbed-epsSigma*next**4)/rules.heatCapacity;next=Math.max(2.7,next-f/(1+seconds*4*epsSigma*next**3/rules.heatCapacity));}return next;
 }
 function initialTemperature(flux){let k=280;for(let i=0;i<32;i++)k=(flux*(1-surfaceAlbedo(k))/(4*ECO_RULES.emissivity*5.670374419e-8))**.25;return Math.max(2.7,k);}
-class ScientificCivilization extends ScienceBase.Civilization {
+class ClimateCivilization extends ScienceBase.StoryState {
  constructor(sim,source,center=true){
   super(sim,source,center); // observe() is gated until the new climate state exists.
   this.rules={...ECO_RULES,luminosity:[...sim.luminosity]};this.p=[...sim.planet.p];this.v=[...sim.planet.v];
   const distances=sim.m.map((_,i)=>Math.hypot(...this.p.map((x,k)=>x-sim.p[3*i+k])));
   this.eco={kelvin:initialTemperature(radiativeFlux(distances,this.rules.luminosity)),health:85,continuity:{version:1,value:100,warned:false},phase:'等待复苏',extinct:false,collapsed:false,hasSettled:false,damage:0,tidalDose:0,candidateEra:'',eraSince:sim.t,memory:null,lastAstronomyTick:Math.floor(sim.t/.05),lastHazard:0};
-  this.engineering=new EngineeringAPI.LateEngineering(this.narrativeSeed,sim.t);this.eraObserver=new EraAPI.EraObserver(sim.t);this.logs=[];this.outbox=[];this.eventSerial=0;this.emit(sim.t,'开始观测：这颗岩质行星已有能够休眠的生存群体。文明能力与历史采用科幻设定；天体轨道由引力计算。','observation',{eventId:'model_v3'});this.observe(sim);
+  this.engineering=new EngineeringAPI.LateEngineering(this.narrativeSeed,sim.t);this.eraObserver=new EraAPI.EraObserver(sim.t);this.logs=[];this.outbox=[];this.eventSerial=0;this.emit(sim.t,'开始观测：这颗岩质行星已有能够休眠的生存群体。文明能力与历史采用科幻设定；天体轨道由引力计算。','observation',{eventId:'world_begin'});this.observe(sim);
  }
  advance(oldStars,sim){this.p=[...sim.planet.p];this.v=[...sim.planet.v];this.observe(sim);}
  observe(sim){
@@ -2796,95 +2699,38 @@ class ScientificCivilization extends ScienceBase.Civilization {
   this.emit(t,`第${this.number}号文明终结于${cause}，延续 ${record.lifespan.toFixed(1)} 叙事年。`+(physical?'这颗行星的文明历史就此封存。':'协作体系瓦解，幸存群体退入庇护所；能否重建取决于后续环境与储备。'),'death',{eventId:'society_end'});
   this.alive=false;this.number++;this.eco.collapsed=!physical;this.suitable=0;
  }
- updateLife(c,t,dt,sim=null){
-  if(!this.eco)return;this.t=t;this.climate=c;this.engineering?.advance(this,t);const benefits=this.engineering?.benefits()||{protection:1,dormancy:1,production:0,inheritance:.65};const e=this.eco,years=dt*1000,stats=this.narrative.stats;
-  if(c.era!==this.lastEra){this.emit(t,c.era==='观测中'?'开始积累连续辐射观测；暂不判定恒纪元。':`辐射环境进入${c.era}：${c.eraEvidence?.reason||'观测条件发生变化'}。地表温度继续按热收支变化，纪元切换本身不代表文明毁灭。`,'era');this.lastEra=c.era;}
-  if(c.terminal&&!this.terminal){this.endSociety(t,c.cause,true);this.terminal=true;e.extinct=true;e.phase='行星历史封存';this.emit(t,c.cause+'；物理演化到达当前模型边界。最后安全状态与历史已保存。','terminal',{eventId:'planet_end'});return;}
-  if(this.terminal)return;
-  // Astronomy continues even after social collapse or biological extinction.
-  const astroTick=Math.floor((t+1e-10)/.05);if(sim&&astroTick>e.lastAstronomyTick){if(!this.alive)this.narrative.astronomy(this,sim,t);e.lastAstronomyTick=astroTick;}
-  if(e.extinct){e.phase='遗迹世界';return;}
-  // Social continuity is distinct from biological survival. Long disruption can
-  // end an organized civilization while dehydrated survivors remain available.
-  // These rates are fictional story-time rules, not a sociological prediction.
-  const continuity=e.continuity,chaos=c.era==='乱纪元',sleeping=c.bodyState==='脱水';
-  const radiation=Number.isFinite(c.radiationTemperature)?c.radiationTemperature:c.temperature;
-  const exposure=Math.max(0,(-55-radiation)/100,(radiation-70)/160);
-  if(this.alive){
-   const burden=chaos||sleeping?Math.min(2.5,.65+exposure+(sleeping?.35:0)):0;
-   const resilience=(1-.45*stats.shelter/100)*(1-.25*stats.cohesion/100)*benefits.protection;
-   continuity.value=ecoClamp(continuity.value+years*(burden?-.065*burden*resilience:.045),0,100);
-   if(continuity.value<=40&&!continuity.warned){continuity.warned=true;this.emit(t,`第${this.number}号文明的社会延续能力正在衰退。长期环境压力使聚落联络与知识交接难以维持；幸存群体仍保有复苏能力。`,'civilization',{eventId:'continuity_warning'});}
-   if(continuity.value>=65&&continuity.warned){continuity.warned=false;this.emit(t,`第${this.number}号文明恢复了聚落联络与知识交接，社会断代的风险暂时缓解。`,'civilization',{eventId:'continuity_recovery'});}
-   if(continuity.value<=0)this.endSociety(t,sleeping?'长期休眠中的传承断裂':'长期乱纪元中的社会解体');
-  }
-  const severity=Math.max(0,(this.rules.low-c.temperature)/100,(c.temperature-this.rules.high)/160);
-  const sheltered=stats.shelter/100,stocked=stats.resources/100;
-  if(severity>0){
-   const damage=years*severity*(.08+.24*(1-sheltered))*(1.25-.7*stocked)*benefits.protection;e.damage+=damage;e.health=Math.max(0,e.health-damage);
-   stats.resources=Math.max(0,stats.resources-years*severity*(.08+.12*(1-sheltered)));stats.shelter=Math.max(0,stats.shelter-years*severity*.012);
-   this.changePhase(this.alive?'地下避难':'遗迹期',t,this.alive?`第${this.number}号文明进入地下避难。${c.temperature<0?'严寒':'酷热'}仍在持续，储备与庇护设施决定能够坚持多久。`:null);
-   this.suitable=0;
-  }else if(c.bodyState==='脱水'){
-   stats.resources=ecoClamp(stats.resources-years*.002*benefits.dormancy+years*benefits.production/1000,0,100);if(stats.resources===0)e.health=Math.max(0,e.health-years*.008);
-   this.changePhase(this.alive?'休眠守望':e.collapsed?'遗迹期':'等待复苏',t,this.alive?`第${this.number}号文明转入休眠守望。地表建设暂停，封存设施维持最低限度的防护，复苏日期仍未确定。`:null);this.suitable=0;
-  }else{
-   e.health=Math.min(100,e.health+years*(e.collapsed?.025:.06));stats.resources=Math.min(100,stats.resources+years*(.012+benefits.production/1000));e.damage=Math.max(0,e.damage-years*.03);
-   if(this.alive)this.changePhase('地表建设',t,`第${this.number}号文明恢复地表活动。幸存者清点损失，修缮设施，继续未完成的历史。`);
-  }
-  if(this.alive&&e.health<=20)this.endSociety(t,c.temperature<0?'严寒下的社会崩溃':'生存危机下的社会崩溃');
-  if(e.health<=.01){this.endSociety(t,'生存群体消亡',true);e.extinct=true;e.phase='遗迹世界';this.emit(t,'最后的生存群体失去复苏能力。行星与天体运动继续，但不会因温度回升而自动诞生新的智慧文明。','death',{eventId:'biosphere_end'});return;}
-  if(!this.alive){
-   const rebuilding=!severity&&c.bodyState==='浸泡'&&e.health>=35&&(!e.collapsed||c.era==='恒纪元');
-   if(rebuilding)this.suitable+=dt;else this.suitable=0;
-   if(this.suitable+1e-12>=this.rules.birthDuration){
-    const memory=e.memory,old=structuredClone(stats),projects=[...this.narrative.projects];
-    this.alive=true;this.born=t;this.suitable=0;e.hasSettled=true;e.collapsed=false;e.continuity={version:1,value:100,warned:false};
-    this.narrative=new ScienceStory.NarrativeEngine(this.narrativeSeed,this.number,t);
-    this.narrative.stats={knowledge:memory?Math.max(2,old.knowledge*benefits.inheritance):old.knowledge,resources:old.resources,cohesion:memory?Math.max(15,old.cohesion*.65):old.cohesion,shelter:old.shelter};
-    if(memory)this.narrative.projects=projects.filter(p=>p==='archive'||p==='observatory');
-    this.story={growth:0,stage:memory?Math.max(0,memory.stage-2):0,body:c.bodyState,lastEvent:t};e.phase=memory?'遗迹重建':'地表建设';
-    this.emit(t,memory?`第${this.number}号文明从第${memory.number}号文明的幸存群体中重建。${memory.cause}留下的断层仍在，部分知识与观测设施获得继承。`:`第${this.number}号文明开始建立地表聚落。休眠群体复苏，第一轮共同观测开始。`,'birth',{eventId:memory?'survivor_rebuild':'settlement'});
-   }
-   return;
-  }
-  if(c.bodyState==='浸泡'&&!severity)this.story.growth+=years;
-  this.story.body=c.bodyState;this.narrative.advance(this,t,sim);
- }
- snapshot(){const base=super.snapshot();return {...base,observationVersion:3,model:'science-fiction/v3',eco:structuredClone(this.eco),engineering:this.engineering.snapshot(),eraObserver:this.eraObserver.snapshot(),status:this.eco.phase,stageName:ScienceStory.STORY_NAMES[this.story.stage]};}
+ snapshot(){const base=super.snapshot();return {...base,observationVersion:1,model:'observatory-physics/v1',eco:structuredClone(this.eco),engineering:this.engineering.snapshot(),eraObserver:this.eraObserver.snapshot(),status:this.eco.phase,stageName:ScienceStory.STORY_NAMES[this.story.stage]};}
  static restore(data,sim){
   const rules={...ECO_RULES,luminosity:[...sim.luminosity]},e=data?.eco,finite=x=>Number.isFinite(x)&&x>=0&&x<=1e12;
-  if(data?.model!=='science-fiction/v3'||data.observationVersion!==3||JSON.stringify(data.rules)!==JSON.stringify(rules)||!e||!finite(e.kelvin)||e.kelvin<2.7||!finite(e.health)||e.health>100||!finite(e.damage)||!finite(e.tidalDose)||!finite(e.eraSince)||e.eraSince>data.t||!Number.isSafeInteger(e.lastAstronomyTick)||e.lastAstronomyTick<0||e.lastAstronomyTick>Math.floor((data.t+1e-10)/.05)||!['等待复苏','地下避难','遗迹期','休眠守望','地表建设','遗迹重建','行星历史封存','模型边界','遗迹世界'].includes(e.phase)||typeof e.candidateEra!=='string'||e.candidateEra.length>30||['extinct','collapsed','hasSettled'].some(k=>typeof e[k]!=='boolean')||data.suitable<0||data.suitable>ECO_RULES.birthDuration)throw Error('环境与文明检查点无效。');
+  if(data?.model!=='observatory-physics/v1'||data.observationVersion!==1||JSON.stringify(data.rules)!==JSON.stringify(rules)||!e||!finite(e.kelvin)||e.kelvin<2.7||!finite(e.health)||e.health>100||!finite(e.damage)||!finite(e.tidalDose)||!finite(e.eraSince)||e.eraSince>data.t||!Number.isSafeInteger(e.lastAstronomyTick)||e.lastAstronomyTick<0||e.lastAstronomyTick>Math.floor((data.t+1e-10)/.05)||!['等待复苏','地下避难','遗迹期','休眠守望','地表建设','遗迹重建','行星历史封存','模型边界','遗迹世界'].includes(e.phase)||typeof e.candidateEra!=='string'||e.candidateEra.length>30||['extinct','collapsed','hasSettled'].some(k=>typeof e[k]!=='boolean')||data.suitable<0||data.suitable>ECO_RULES.birthDuration)throw Error('环境与文明检查点无效。');
   if(e.memory!==null&&(!e.memory||!Number.isSafeInteger(e.memory.number)||e.memory.number<1||e.memory.number>=data.number||!Number.isInteger(e.memory.stage)||e.memory.stage<0||e.memory.stage>8||!finite(e.memory.knowledge)||e.memory.knowledge>100||typeof e.memory.cause!=='string'||e.memory.cause.length>100||!finite(e.memory.at)||e.memory.at>data.t))throw Error('文明传承记录无效。');
   if(e.continuity!==undefined&&(!e.continuity||e.continuity.version!==1||!finite(e.continuity.value)||e.continuity.value>100||typeof e.continuity.warned!=='boolean'))throw Error('文明延续状态无效。');
   if(data.t!==sim.t||JSON.stringify(data.planet)!==JSON.stringify(sim.planet)||(e.extinct&&data.alive)||Math.abs(data.climate.temperature-(e.kelvin-273.15))>1e-8)throw Error('行星、气候与物理检查点不同步。');
   const legacy={...data,rules:{...ScienceBase.CIV_RULES,luminosity:[...ScienceBase.CIV_RULES.luminosity]},suitable:Math.min(data.suitable,ScienceBase.CIV_RULES.birthDuration)};
-  const c=ScienceBase.Civilization.restore(legacy,sim);Object.setPrototypeOf(c,ScientificCivilization.prototype);c.rules=rules;c.suitable=data.suitable;c.eco=structuredClone(e);c.engineering=data.engineering?EngineeringAPI.LateEngineering.restore(data.engineering,data.t):new EngineeringAPI.LateEngineering(c.narrativeSeed,data.t);if(!data.engineering&&!c.terminal)c.emit(c.t,'后期工程已从本次接续开始启用，既有历史不作追补。','observation',{eventId:'engineering_upgrade'});
-  if(!c.eco.continuity){c.eco.continuity={version:1,value:100,warned:false};if(!c.terminal&&!c.eco.extinct)c.emit(c.t,'从当前日期开始记录社会延续能力：长期环境压力可能造成文明断代，幸存者在恒纪元中可以重建。既有历史保持不变。','observation',{eventId:'continuity_upgrade'});}
-  c.eraObserver=data.eraObserver?EraAPI.EraObserver.restore(data.eraObserver,data.t):new EraAPI.EraObserver(data.t);
-  if(!data.eraObserver&&!c.terminal){Object.assign(c.climate,c.eraObserver.observe(c.t,c.climate.flux));c.lastEra='观测中';c.emit(c.t,'纪元观测从当前日期接续：积累辐射波动记录，天象与纪元分别显示；既有轨道、温度和历史保留。','observation',{eventId:'era_observer_upgrade'});}
+  if(!data.engineering||!data.eraObserver||!e.continuity)throw Error('文明检查点缺少工程或观测状态。');
+  const c=ScienceBase.StoryState.restore(legacy,sim);Object.setPrototypeOf(c,ClimateCivilization.prototype);c.rules=rules;c.suitable=data.suitable;c.eco=structuredClone(e);c.engineering=EngineeringAPI.LateEngineering.restore(data.engineering,data.t);c.eraObserver=EraAPI.EraObserver.restore(data.eraObserver,data.t);
   return c;
  }
 }
-if(typeof module!=='undefined')module.exports={ScientificCivilization,ECO_RULES,radiativeFlux,thermalStep,initialTemperature};
+if(typeof module!=='undefined')module.exports={ClimateCivilization,ECO_RULES,radiativeFlux,thermalStep,initialTemperature};
 
-// Literary world history v4. Novel-inspired state transitions, not an alien
+// Literary world history. Novel-inspired state transitions, not an alien
 // biology prediction. Ordinary dormancy and an era label never kill a society.
-const PersistentCivBase=typeof module!=='undefined'?require('./science-civilization.js'):{ScientificCivilization,ECO_RULES};
+const PersistentCivBase=typeof module!=='undefined'?require('./climate.js'):{ClimateCivilization,ECO_RULES};
 const PersistentStory=typeof module!=='undefined'?require('./narrative-engine.js'):{NarrativeEngine,storyHash};
 const PersistentEngineering=typeof module!=='undefined'?require('./late-engineering.js'):{LateEngineering};
 // 120 C is the start of cumulative fictional refuge damage, not an immediate
 // death temperature or a threshold specified by the novel.
 const HISTORY_RULES=Object.freeze({...PersistentCivBase.ECO_RULES,high:120,heatCapacity:5e6});
-// V5 fictional dehydrated biology: cold storage is inexpensive, not immortal.
+// Fictional dehydrated biology: cold storage is inexpensive, not immortal.
 // These are authored survival parameters, not temperatures stated by the novel.
 const NARRATIVE_HISTORY_RULES=Object.freeze({...HISTORY_RULES,low:-180,dormancyConsumption:.0002});
-const persistentRules=sim=>({...((sim.confinement)?NARRATIVE_HISTORY_RULES:HISTORY_RULES),luminosity:[...sim.luminosity]});
-class PersistentCivilization extends PersistentCivBase.ScientificCivilization {
+const persistentRules=sim=>({...NARRATIVE_HISTORY_RULES,luminosity:[...sim.luminosity]});
+class Civilization extends PersistentCivBase.ClimateCivilization {
  constructor(sim,source,center=true){
   super(sim,source,center);
   this.rules=persistentRules(sim);
-  this.history={version:4,rng:PersistentStory.storyHash(`${this.narrativeSeed}/world-history-v4`),biosphere:100,recovery:null,reborn:false};
+  this.history={version:1,rng:PersistentStory.storyHash(`${this.narrativeSeed}/world-history-v4`),biosphere:100,recovery:null,reborn:false};
   this.logs=[];this.outbox=[];this.eventSerial=0;this.lastEra='';
   this.emit(sim.t,'同一片天空下，文明将经历各自的兴亡。脱水是等待，不是终结；新的文明只能从幸存者或漫长的生命恢复中出现。','observation',{eventId:'persistent_world'});this.observe(sim);
  }
@@ -2926,7 +2772,7 @@ class PersistentCivilization extends PersistentCivBase.ScientificCivilization {
    e.health=Math.min(100,e.health+years*(e.collapsed?.025:.06));e.damage=Math.max(0,e.damage-years*.03);stats.resources=Math.min(100,stats.resources+years*(.012+benefits.production/1000));
    if(this.alive)this.changePhase('地表建设',t,`第${this.number}号文明重新浸泡。干仓名册被展开，幸存者继续自己的历法。`);
   }
-  // Continuity is descriptive in v4: it follows survival damage, never elapsed
+  // Continuity is descriptive in this model: it follows survival damage, never elapsed
   // chaos/dormancy time. Health <= 20 is an explicit gameplay approximation.
   e.continuity.value=e.health;e.continuity.warned=e.health<40;
   if(this.alive&&e.health<=20)this.endSociety(t,severity?(c.temperature<0?'严寒摧毁复苏与协作体系':'酷热摧毁复苏与协作体系'):'干仓储备耗尽后的群体衰亡');
@@ -2968,49 +2814,30 @@ class PersistentCivilization extends PersistentCivBase.ScientificCivilization {
    this.emit(t,'生命恢复中出现了能够协作与休眠的新群体。它们尚未建立文明，也没有自动继承旧城市的技术。','observation',{eventId:'new_survivors'});
   }
  }
- snapshot(){return {...super.snapshot(),rules:this.rules,historyPolicy:'persistent-world/v4',history:structuredClone(this.history)};}
+ snapshot(){return {...super.snapshot(),rules:this.rules,historyPolicy:'observatory-history/v1',history:structuredClone(this.history)};}
  static restore(data,sim){
   const h=data?.history,r=h?.recovery,finite=x=>Number.isFinite(x)&&x>=0;
   const rules=persistentRules(sim);
-  if(data?.historyPolicy!=='persistent-world/v4'||sim.historyPolicy!=='persistent-world/v4'||JSON.stringify(data.rules)!==JSON.stringify(rules)||h?.version!==4||!Number.isInteger(h.rng)||h.rng<0||h.rng>0xffffffff||!finite(h.biosphere)||h.biosphere>100||typeof h.reborn!=='boolean'||r!==null&&(!r||!finite(r.progress)||!finite(r.required)||r.required<20000||r.required>1000000||r.progress>r.required||!Number.isInteger(r.stage)||r.stage<0||r.stage>2||!finite(r.started)||r.started>data.t||!data.eco.extinct||data.terminal))throw Error('持续世界历史存档无效。');
+  if(data?.historyPolicy!=='observatory-history/v1'||sim.historyPolicy!=='observatory-history/v1'||JSON.stringify(data.rules)!==JSON.stringify(rules)||h?.version!==1||!Number.isInteger(h.rng)||h.rng<0||h.rng>0xffffffff||!finite(h.biosphere)||h.biosphere>100||typeof h.reborn!=='boolean'||r!==null&&(!r||!finite(r.progress)||!finite(r.required)||r.required<20000||r.required>1000000||r.progress>r.required||!Number.isInteger(r.stage)||r.stage<0||r.stage>2||!finite(r.started)||r.started>data.t||!data.eco.extinct||data.terminal))throw Error('持续世界历史存档无效。');
   if(Boolean(sim.retiredPlanet)!==data.terminal)throw Error('行星状态与世界历史不一致。');
   const legacy={...data,rules:{...PersistentCivBase.ECO_RULES,luminosity:[...sim.luminosity]}};
-  const c=PersistentCivBase.ScientificCivilization.restore(legacy,sim);Object.setPrototypeOf(c,PersistentCivilization.prototype);c.rules=rules;c.history=structuredClone(h);return c;
+  const c=PersistentCivBase.ClimateCivilization.restore(legacy,sim);Object.setPrototypeOf(c,Civilization.prototype);c.rules=rules;c.history=structuredClone(h);return c;
  }
 }
-if(typeof module!=='undefined')module.exports={PersistentCivilization,HISTORY_RULES};
+if(typeof module!=='undefined')module.exports={Civilization,HISTORY_RULES};
 
 let sim,twin=null,civilization=null,trailEvery=50,tick=0;
-const simulationType=scene=>scene.confinement||scene.energyConvention||scene.generator==='narrative-world/v5'?ConfinedSimulation:scene.historyPolicy==='persistent-world/v4'?PersistentSimulation:scene.model==='science-fiction/v3'?ScientificSimulation:Simulation;
-const civilizationType=scene=>scene.historyPolicy==='persistent-world/v4'?PersistentCivilization:scene.model==='science-fiction/v3'?ScientificCivilization:Civilization;
-function packet(type,samples=[]){return {type,newEvents:civilization.drainEvents(),state:{...sim.snapshot(),civilization:civilization.snapshot()},compare:twin?.snapshot(),samples,checkpoint:{format:'three-body-checkpoint/v2',physics:sim.checkpoint(),civilization:civilization.snapshot(),twin:twin?.checkpoint()||null,tick}};}
+const simulationType=()=>Simulation;
+const civilizationType=()=>Civilization;
+function packet(type,samples=[]){return {type,newEvents:civilization.drainEvents(),state:{...sim.snapshot(),civilization:civilization.snapshot()},compare:twin?.snapshot(),samples,checkpoint:{format:'observatory-checkpoint/v1',physics:sim.checkpoint(),civilization:civilization.snapshot(),twin:twin?.checkpoint()||null,tick}};}
 onmessage=async({data:d})=>{
  try{
   if(d.type==='init'){
    const cp=d.scene.checkpoint;let recoveryNotice='';
    if(cp){
-    if(cp.format!=='three-body-checkpoint/v2'||!Number.isSafeInteger(cp.tick)||cp.tick<0)throw Error('检查点格式无效或版本不兼容。');
+    if(cp.format!=='observatory-checkpoint/v1'||!Number.isSafeInteger(cp.tick)||cp.tick<0)throw Error('检查点格式无效或版本不兼容。');
     validateScene(cp.physics);sim=simulationType(cp.physics).restore(cp.physics);civilization=civilizationType(cp.physics).restore(cp.civilization,sim);twin=cp.twin?simulationType(cp.twin).restore(cp.twin):null;tick=cp.tick;
     if(twin&&![sim.h,sim.h/2].includes(twin.h))throw Error('对照步长与主实验不匹配。');
-    if(cp.civilization.observationVersion!==2&&cp.civilization.terminal&&cp.civilization.climate.cause==='天体逃逸'){
-     const at=cp.civilization.t;
-     if(sim.t!==at){
-      const source=d.scene.initial;if(!source)throw Error('旧逃逸存档缺少原始初值，无法对齐时间；请使用完整世界存档。');
-      validateScene(source);
-      const mass=source.m.reduce((a,b)=>a+b,0),com=(values)=>[0,1,2].map(k=>source.m.reduce((sum,m,i)=>sum+m*values[i*3+k],0)/mass);
-      const currentCenter=com(sim.p),initialCenter=com(source.p),initialVelocity=com(source.v),elapsed=sim.t-sim.t0;
-      const centered=Math.hypot(...currentCenter)<1e-6;
-      if(!centered&&Math.hypot(...currentCenter.map((x,k)=>x-initialCenter[k]-elapsed*initialVelocity[k]))>1e-6)throw Error('旧存档参考系无法确认，原存档未修改。');
-      let replay=new Simulation(source,sim.h,centered);
-      if(Math.abs(replay.e0-sim.e0)>1e-8*Math.max(1,Math.abs(sim.e0))||replay.t0!==sim.t0)throw Error('原始初值与检查点不匹配，未执行时间恢复。');
-      const count=Math.round((at-replay.t0)/replay.h);if(count<0||count>20000000)throw Error('旧检查点恢复跨度超出本次恢复上限，原存档未修改。');
-      for(let i=0;i<count;i++){if(!replay.step())throw Error('时间恢复遇到积分保护，未修改原存档。');if(i%25000===0){postMessage({type:'progress',message:'正在对齐旧世界时间 '+Math.round(i/count*100)+'%'});await new Promise(resolve=>setTimeout(resolve,0));}}
-      if(Math.abs(replay.t-at)>sim.h*.1)throw Error('旧世界时间无法对齐。');sim=replay;
-     }
-     civilization=Civilization.restore(cp.civilization,sim,{recoverEscape:true});twin=null;tick=sim.steps;
-     recoveryNotice='已纠正旧版逃逸误判，从第 '+(at*1000).toFixed(1)+' 年接续。历史误判已标注，原存档另作备份。';
-    }
-
    }else{
     const Type=simulationType(d.scene);sim=new Type(d.scene,d.scene.h||.0002,d.center!==false);tick=0;
     civilization=new (civilizationType(d.scene))(sim,d.scene,d.center!==false);twin=null;
@@ -3021,7 +2848,7 @@ onmessage=async({data:d})=>{
   if(d.type==='advance'&&sim){
    const samples=[],count=Math.min(3000,Math.max(0,Math.floor(d.steps)));
    for(let n=0;n<count;n++){
-    const oldStars=sim.p,wasTerminal=civilization.terminal;if(!sim.step()){if(sim.model==='science-fiction/v3')civilization.observe(sim);break;}civilization.advance(oldStars,sim);
+    const oldStars=sim.p,wasTerminal=civilization.terminal;if(!sim.step()){if(sim.model==='observatory-physics/v1')civilization.observe(sim);break;}civilization.advance(oldStars,sim);
     if(twin)for(let q=0;q<Math.round(sim.h/twin.h);q++)if(!twin.step())break;
     if(++tick%trailEvery===0||(!wasTerminal&&civilization.terminal))samples.push({p:[...sim.p],planet:!wasTerminal?[...civilization.p]:null,t:sim.t});
    }
@@ -7411,7 +7238,7 @@ if(typeof module!=='undefined')module.exports={readoutYears,readoutDecimal};
 
 // Full chronicle lives outside frequent physics checkpoints. Writes are queued.
 class ChronicleStore{
- constructor(onWarning=()=>{}){this.onWarning=onWarning;this.warned=false;this.pending=new Map();this.queue=Promise.resolve();this.db=new Promise(resolve=>{try{const req=indexedDB.open('threeBody.chronicles',1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('events')){const s=db.createObjectStore('events',{keyPath:'key'});s.createIndex('world','world');}};req.onsuccess=()=>resolve(req.result);req.onerror=()=>{this.warn();resolve(null);};req.onblocked=()=>{this.warn();resolve(null);};}catch{this.warn();resolve(null);}});}
+ constructor(onWarning=()=>{}){this.onWarning=onWarning;this.warned=false;this.pending=new Map();this.queue=Promise.resolve();this.db=new Promise(resolve=>{try{const req=indexedDB.open('observatory.chronicles.v1',1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('events')){const s=db.createObjectStore('events',{keyPath:'key'});s.createIndex('world','world');}};req.onsuccess=()=>resolve(req.result);req.onerror=()=>{this.warn();resolve(null);};req.onblocked=()=>{this.warn();resolve(null);};}catch{this.warn();resolve(null);}});}
  warn(){if(!this.warned){this.warned=true;this.onWarning('完整档案暂时只能保留在本次会话中，请及时导出文明日志。');}}
  key(world,e){return world+'|'+(Number.isSafeInteger(e.id)?'id:'+e.id:'legacy:'+e.t+'|'+e.kind+'|'+e.text);}
  append(world,events){
@@ -7429,7 +7256,7 @@ if(typeof module!=='undefined')module.exports={ChronicleStore};
 
 // Metadata and last resumable checkpoint per run. Separate DB avoids blocking old tabs.
 class WorldLibrary{
- constructor(onWarning=()=>{}){this.onWarning=onWarning;this.warned=false;this.memory=new Map();this.queue=Promise.resolve();this.db=new Promise(resolve=>{try{const r=indexedDB.open('threeBody.worlds',1);r.onupgradeneeded=()=>r.result.createObjectStore('worlds',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=r.onblocked=()=>{this.warn();resolve(null);};}catch{this.warn();resolve(null);}});}
+ constructor(onWarning=()=>{}){this.onWarning=onWarning;this.warned=false;this.memory=new Map();this.queue=Promise.resolve();this.db=new Promise(resolve=>{try{const r=indexedDB.open('observatory.worlds.v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('worlds',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=r.onblocked=()=>{this.warn();resolve(null);};}catch{this.warn();resolve(null);}});}
  warn(){if(!this.warned){this.warned=true;this.onWarning('世界历史暂时只能保存在本次会话，请导出重要世界。');}}
  merge(old,input){if(input.logsOnly&&old?.envelope)return {...input,...old,...(input.archive?{archive:input.archive}:{})};return {...old,...input};}
  put(record){const input=structuredClone(record);this.queue=this.queue.then(async()=>{const db=await this.db;let previous=this.memory.get(input.id);if(!db){this.memory.set(input.id,this.merge(previous,input));return;}
@@ -7482,48 +7309,8 @@ function sphereSurface(key,size,lights,phase,temperature=15){
  g.putImageData(img,0,0);surfaceCache.set(key,{canvas,stamp});return canvas;
 }
 
-/* Randomize initial conditions once. Subsequent evolution is deterministic.
- * This is a bounded wallpaper ensemble, not a population model of real stars.
- * Only initial geometry/climate are screened; future lifetimes are never filtered.
- */
-function generateWorldV1(seed){
- if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw Error('世界种子必须是 0～4294967295 的整数。');
- let n=seed>>>0;
- const rng=()=>{n=(n+0x6D2B79F5)>>>0;let t=n;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
- const unit=()=>{const z=rng()*2-1,a=rng()*2*Math.PI,r=Math.sqrt(1-z*z);return[r*Math.cos(a),r*Math.sin(a),z];};
- const dist=(a,b)=>Math.hypot(...a.map((x,k)=>x-b[k]));
- for(let attempt=0;attempt<128;attempt++){
-  const m=[0,1,2].map(()=>.7+rng()*.6),p=[],v=[];
-  for(let i=0;i<3;i++){const r=1.1+rng()*1.4;p.push(unit().map(x=>x*r));v.push(unit());}
-  if([[0,1],[0,2],[1,2]].some(([a,b])=>dist(p[a],p[b])<1.3))continue;
-  const M=m.reduce((a,b)=>a+b,0);
-  for(let k=0;k<3;k++){const pc=m.reduce((s,mi,i)=>s+mi*p[i][k],0)/M,vc=m.reduce((s,mi,i)=>s+mi*v[i][k],0)/M;for(let i=0;i<3;i++){p[i][k]-=pc;v[i][k]-=vc;}}
-  const potential=[[0,1],[0,2],[1,2]].reduce((s,[a,b])=>s+m[a]*m[b]/dist(p[a],p[b]),0);
-  const kinetic=v.reduce((s,vi,i)=>s+.5*m[i]*vi.reduce((a,x)=>a+x*x,0),0);
-  if(kinetic<1e-8)continue;
-  const kineticRatio=.4+rng()*.4,scale=Math.sqrt(kineticRatio*potential/kinetic);
-  for(let i=0;i<3;i++)v[i]=v[i].map(x=>x*scale);
-  const radius=.85+rng()*.5,radial=unit(),aux=unit(),tangent=[radial[1]*aux[2]-radial[2]*aux[1],radial[2]*aux[0]-radial[0]*aux[2],radial[0]*aux[1]-radial[1]*aux[0]],tn=Math.hypot(...tangent);
-  if(tn<.05)continue;
-  const orbitalSpeed=Math.sqrt(m[0]/radius)*(.8+rng()*.25);
-  const observer={p:p[0].map((x,k)=>x+radial[k]*radius),v:v[0].map((x,k)=>x+tangent[k]/tn*orbitalSpeed)};
-  const distances=p.map(pi=>dist(pi,observer.p));if(distances.some(d=>d<.55))continue;
-  // Same initial radiative formula as the narrative layer; do not simulate ahead.
-  const flux=distances.reduce((s,d,i)=>s+1361*[1.5,.5,.1][i]/(d*1e12/7/1.496e11)**2,0),base=(flux*.7/(4*5.67e-8))**.25-273.15,albedo=.3+.3*Math.min(1,Math.max(0,-base/20)),temp=(flux*(1-albedo)/(4*5.67e-8))**.25-273.15;
-  if(temp< -55||temp>70)continue;
-  return {name:'随机三体世界',note:`种子 ${seed} · 随机初值 v1`,generator:'bounded-three-body/v1',seed,kineticRatio,m,p:p.flat(),v:v.flat(),observer};
- }
- throw Error('此种子未生成合适的初始场景，请换一个种子。');
-}
-
-
-// V2 samples several initial geometries. No future integration or lifetime rejection.
-function generateWorld(seed,version='v2'){
- if(version==='v5'||version==='narrative-world/v5')return generateNarrativeWorld(seed);
- if(version==='v4'||version==='persistent-world/v4')return generatePersistentWorld(seed);
- if(version==='v3'||version==='science-fiction/v3')return generateScientificWorld(seed);
- if(version==='v1'||version==='bounded-three-body/v1')return generateWorldV1(seed);
- if(version!=='v2'&&version!=='structured-three-body/v2')throw Error('未知初值生成器版本。');
+// Sample initial geometries; never filter future lifetimes.
+function sampleGeometry(seed){
  if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw Error('世界种子必须是 0～4294967295 的整数。');
  let n=(seed^0x9e3779b9)>>>0;
  const rng=()=>{n=(n+0x6D2B79F5)>>>0;let t=n;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
@@ -7569,14 +7356,14 @@ function generateWorld(seed,version='v2'){
   const distances=p.map(pi=>dist(pi,observer.p));if(distances.some(d=>d<.28))continue;
   const flux=distances.reduce((s,d,i)=>s+1361*luminosity[i]/(d*1e12/7/1.496e11)**2,0),base=(flux*.7/(4*5.67e-8))**.25-273.15,albedo=.3+.3*Math.min(1,Math.max(0,-base/20)),temperature=(flux*(1-albedo)/(4*5.67e-8))**.25-273.15;
   if(temperature< -95||temperature>130)continue;
-  return {name:'随机三体世界',note:`${titles[family]} · 初值 v2 · 种子 ${seed}`,generator:'structured-three-body/v2',seed,family,familyName:titles[family],host,kineticRatio:kinetic/potential,m,p:p.flat(),v:v.flat(),observer};
+  return {name:'随机三体世界',note:`${titles[family]} · 随机初值 · 种子 ${seed}`,seed,family,familyName:titles[family],host,kineticRatio:kinetic/potential,m,p:p.flat(),v:v.flat(),observer};
  }
  throw Error('此种子未生成合适的初始场景，请换一个种子。');
 }
 function generateScientificWorld(seed){
  if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw Error('世界种子必须是 0～4294967295 的整数。');
  for(let attempt=0;attempt<128;attempt++){
-  const s=generateWorld(attempt?(seed+Math.imul(attempt,2654435761))>>>0:seed,'v2'),host=s.host,lum=s.m.map(m=>m**3.5);
+  const s=sampleGeometry(attempt?(seed+Math.imul(attempt,2654435761))>>>0:seed),host=s.host,lum=s.m.map(m=>m**3.5);
   const scale=Math.sqrt(lum[host]/[1.5,.5,.1][host])*(1e12/7/1.496e11);
   s.observer={p:s.observer.p.map((x,k)=>s.p[3*host+k]+(x-s.p[3*host+k])*scale),v:s.observer.v.map((x,k)=>s.v[3*host+k]+(x-s.v[3*host+k])/Math.sqrt(scale))};
   const distances=[0,1,2].map(i=>Math.hypot(...s.observer.p.map((x,k)=>x-s.p[3*i+k])));
@@ -7584,44 +7371,9 @@ function generateScientificWorld(seed){
   const flux=distances.reduce((sum,d,i)=>sum+1361*lum[i]/d**2,0);let k=280;
   for(let i=0;i<32;i++){const albedo=.3+.3*Math.min(1,Math.max(0,(273.15-k)/20));k=(flux*(1-albedo)/(4*.78*5.670374419e-8))**.25;}
   if(k<193.15||k>363.15)continue;
-  return {...s,seed,model:'science-fiction/v3',generator:'science-fiction/v3',note:`${s.familyName} · 环境与文明 v3 · 种子 ${seed}`};
+  return {...s,seed,model:'observatory-physics/v1',generator:'observatory-physics/v1',note:`${s.familyName} · 文明世界 · 种子 ${seed}`};
  }
  throw Error('此种子没有形成合适的初始观测环境，请换一个种子。');
-}
-// Long-lived ensemble: draw orbital elements, not future outcomes. Stability
-// fits are conservative initial guides; inclinations/eccentric planets are not
-// guaranteed stable by the binary test-particle fits.
-function generatePersistentWorld(seed){
- if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw Error('世界种子必须是 0～4294967295 的整数。');
- let n=(seed^0x734b09d1)>>>0;
- const rng=()=>{n=(n+0x6D2B79F5)>>>0;let t=n;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
- const range=(a,b)=>a+(b-a)*rng(),mul=(a,s)=>a.map(x=>x*s),add=(a,b)=>a.map((x,k)=>x+b[k]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/Math.hypot(...a));
- const z=range(-1,1),az=range(0,2*Math.PI),axis=[Math.sqrt(1-z*z)*Math.cos(az),Math.sqrt(1-z*z)*Math.sin(az),z];
- const basis=normal=>{const u=unit(cross(normal,Math.abs(normal[2])<.8?[0,0,1]:[1,0,0]));return[u,cross(normal,u)];};
- const tilt=(normal,angle)=>add(mul(normal,Math.cos(angle)),mul(basis(normal)[0],Math.sin(angle)));
- function orbit(mu,a,e,normal){
-  const [u,w]=basis(normal),omega=range(0,2*Math.PI),b1=add(mul(u,Math.cos(omega)),mul(w,Math.sin(omega))),b2=add(mul(u,-Math.sin(omega)),mul(w,Math.cos(omega))),M=range(0,2*Math.PI);let E=M;
-  for(let i=0;i<12;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
-  const f=Math.sqrt(mu*a)/(a*(1-e*Math.cos(E))),q=Math.sqrt(1-e*e);
-  return {p:add(mul(b1,a*(Math.cos(E)-e)),mul(b2,a*q*Math.sin(E))),v:add(mul(b1,-f*Math.sin(E)),mul(b2,f*q*Math.cos(E)))};
- }
- const m=[0,1,2].map(()=>range(.65,1.3)),tertiary=Math.floor(rng()*3),pair=[0,1,2].filter(i=>i!==tertiary),[a,b]=pair,mb=m[a]+m[b],total=mb+m[tertiary];
- const family=rng()<.5?'circumstellar':'circumbinary',host=pair[Math.floor(rng()*2)],lum=m.map(x=>x**3.5),planetE=range(.04,.65),innerE=range(.03,.25),outerE=range(.02,.3);
- const planetA=Math.sqrt(family==='circumstellar'?lum[host]:lum[a]+lum[b])*range(.62,1.45);
- const mu=family==='circumstellar'?m[pair.find(i=>i!==host)]/mb:Math.min(m[a],m[b])/mb;
- const critical=family==='circumstellar'?.464-.380*mu-.631*innerE+.586*mu*innerE+.150*innerE**2-.198*mu*innerE**2:1.60+5.10*innerE-2.22*innerE**2+4.12*mu-4.27*innerE*mu-5.09*mu**2+4.61*innerE**2*mu**2;
- const planetMargin=range(1.35,1.8);
- const innerA=family==='circumstellar'?planetA*(1+planetE)*planetMargin/critical:planetA*(1-planetE)/(critical*planetMargin);
- const tripleCritical=2.8*(1+m[tertiary]/mb)**.4*(1+outerE)**.4/(1-outerE)**1.2;
- const tripleMargin=range(1.6,2.4),outerA=Math.max(innerA*tripleCritical*tripleMargin,planetA*(1+planetE)*range(7,10)/(1-outerE));
- const inner=orbit(mb,innerA,innerE,axis),outer=orbit(total,outerA,outerE,tilt(axis,range(-.22,.22))),p=[],v=[];
- const center=mul(outer.p,-m[tertiary]/total),velocity=mul(outer.v,-m[tertiary]/total);
- p[a]=add(center,mul(inner.p,-m[b]/mb));p[b]=add(center,mul(inner.p,m[a]/mb));p[tertiary]=mul(outer.p,mb/total);
- v[a]=add(velocity,mul(inner.v,-m[b]/mb));v[b]=add(velocity,mul(inner.v,m[a]/mb));v[tertiary]=mul(outer.v,mb/total);
- const planet=orbit(family==='circumstellar'?m[host]:mb,planetA,planetE,tilt(axis,range(-.12,.12)));
- const observer={p:add(family==='circumstellar'?p[host]:center,planet.p),v:add(family==='circumstellar'?v[host]:velocity,planet.v)};
- const familyName=family==='circumstellar'?'层级三星 · 绕单星行星':'层级三星 · 环双星行星';
- return {name:'三体世界',note:`${familyName} · 持续世界 v4 · 种子 ${seed}`,model:'science-fiction/v3',historyPolicy:'persistent-world/v4',generator:'persistent-world/v4',seed,family,familyName,host:family==='circumstellar'?host:-1,m,p:p.flat(),v:v.flat(),observer,orbitDesign:{innerA,innerE,outerA,outerE,planetA,planetE,tripleCritical,tripleMargin,planetMargin}};
 }
 function generateNarrativeWorld(seed){
  if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw Error('世界种子必须是 0～4294967295 的整数。');
@@ -7629,20 +7381,16 @@ function generateNarrativeWorld(seed){
  for(let i=0;i<256;i++){
   const initialSeed=(seed+Math.imul(i,2654435761))>>>0,s=generateScientificWorld(initialSeed);
   if(!['compact','rotating'].includes(s.family))continue;
-  return {...s,seed,initialSeed,generator:'narrative-world/v5',historyPolicy:'persistent-world/v4',confinement:{version:1,radius:3,strength:.03},note:`${s.familyName} · 文明世界 v5 · 种子 ${seed}`};
+  return {...s,seed,initialSeed,generator:'observatory-world/v1',historyPolicy:'observatory-history/v1',confinement:{version:1,radius:3,strength:.03},note:`${s.familyName} · 文明世界 · 种子 ${seed}`};
  }
  throw Error('此种子未生成有效初值。');
 }
-if(typeof module!=='undefined')module.exports={generateWorld,generateWorldV1,generateScientificWorld,generatePersistentWorld,generateNarrativeWorld};
+function generateWorld(seed){return generateNarrativeWorld(seed);}
+if(typeof module!=='undefined')module.exports={generateWorld};
 
 const $=id=>document.getElementById(id),canvas=$('universe'),ctx=canvas.getContext('2d',{alpha:false});
 const colors=['255,239,215','255,213,162','255,169,110'],names=['α','β','γ'];
-const presets={
- spatial:{name:'空间三体',note:'非周期空间种子 · 文档 §5.5',m:[1,1,1],p:[-1,0,0,1,0,0,0,1,0],v:[.2,.4,.3,-.3,-.1,.2,.1,-.3,-.5]},
- eight:{name:'八字轨道',note:'平面周期轨道 · 文档 §5.1',m:[1,1,1],p:[-.97000436,.24308753,0,.97000436,-.24308753,0,0,0,0],v:[.466203685,.43236573,0,.466203685,.43236573,0,-.93240737,-.86473146,0]},
- triangle:{name:'拉格朗日三角',note:'平面相对平衡 · 文档 §5.2',m:[1,1,1],p:[1/Math.sqrt(3),0,0,-1/(2*Math.sqrt(3)),.5,0,-1/(2*Math.sqrt(3)),-.5,0],v:[0,1,0,-Math.sqrt(3)/2,-.5,0,Math.sqrt(3)/2,-.5,0]}
-};
-function freshWorld(){return generateWorld(crypto.getRandomValues(new Uint32Array(1))[0],'v5');}
+function freshWorld(){return generateWorld(crypto.getRandomValues(new Uint32Array(1))[0]);}
 let w=innerWidth,h=innerHeight,dpr=1,state=null,twin=null,busy=false,ready=false,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,speed=170,customSpeed=170,credit=0,last=0,lastUI=0,scene=freshWorld(),history=[],generation=0;
 let yaw=.15,pitch=.30,roll=0,distance=5.3,cameraMode='orbit',frame='inertial',freePos=[0,0,5.3],target=[0,0,0],autoOrbit=!paused,showTrails=true,showLabels=true,showStars=true,glow=1,trailLength=12,compare='',clean=false;
 let showPlanet=true,lastEventKey='',bodyScale=0;
@@ -7656,14 +7404,12 @@ function focusDistance(){return cameraMode==='planet'?distanceForDiameter(displa
 let quality='balanced',fps=30,hostFps=Infinity,hostPaused=false,loading=false,lastRender=0,lastSave=0,latestCheckpoint=null,pendingWorker=null,worldId=crypto.randomUUID?.()||String(Date.now()),worldStarted=new Date().toISOString();
 const chronicles=new ChronicleStore(message=>queueMicrotask(()=>notify(message,true)));
 const worldLibrary=new WorldLibrary(message=>queueMicrotask(()=>notify(message,true)));
-const storageKeys={settings:'threeBody.settings.v1',manual:'threeBody.manual.v2',auto:'threeBody.auto.v2'};
-presets.eight.observer={p:[0,.85,.25],v:[-.7,0,0]};
-presets.triangle.observer={p:[0,0,.6],v:[.4,0,0]};
+const storageKeys={settings:'observatory.settings.v1',manual:'observatory.manual.v1',auto:'observatory.auto.v1'};
 function stopped(){return paused||hostPaused;}
 function storageRead(key){try{return JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}}
 function storageWrite(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{notify('本机保存不可用或空间不足，请导出 JSON 保留世界。');return false;}}
 function saveSettings(){const values={};for(const id of ['speed','customSpeed','bodyScale','quality','fps','camera','frame','autoOrbit','trails','showLabels','starfield','glow','trailLength','showChronicle','showPlanet']){const el=$(id);values[id]=id==='customSpeed'?String(customSpeed):el.type==='checkbox'?el.checked:el.value;}storageWrite(storageKeys.settings,{version:1,displayVersion:2,trailVersion:2,values});}
-function saveEnvelope(){return {format:'three-body-world/v2',name:scene.name,note:scene.note,worldId,worldStarted,savedAt:new Date().toISOString(),initial:scene,checkpoint:latestCheckpoint,view:{yaw,pitch,roll,distance,freePos,cameraMode,frame,bodyScale,displayVersion:2,cameraVersion:3,cameraZoom,cameraPan,orbitAnchor,orbitDistance,orbitAutoFrame,overviewView},compare};}
+function saveEnvelope(){return {format:'observatory-save/v1',name:scene.name,note:scene.note,worldId,worldStarted,savedAt:new Date().toISOString(),initial:scene,checkpoint:latestCheckpoint,view:{yaw,pitch,roll,distance,freePos,cameraMode,frame,bodyScale,displayVersion:2,cameraVersion:3,cameraZoom,cameraPan,orbitAnchor,orbitDistance,orbitAutoFrame,overviewView},compare};}
 function refreshSaveStatus(){const m=storageRead(storageKeys.manual),a=storageRead(storageKeys.auto);$('loadWorld').disabled=!m;$('resumeWorld').disabled=!a;$('saveStatus').textContent=m?'手动检查点：'+new Date(m.savedAt).toLocaleString('zh-CN'):'尚无手动检查点。';}
 function restoreView(v){if(!v)return;if(v.displayVersion===2&&[0,1,12].includes(v.bodyScale))bodyScale=Number($('bodyScale').value=v.bodyScale);for(const key of ['yaw','pitch','roll','distance'])if(!Number.isFinite(v[key]))return;if(!Array.isArray(v.freePos)||v.freePos.length!==3||v.freePos.some(x=>!Number.isFinite(x)))return;yaw=v.yaw;pitch=Math.max(-1.5,Math.min(1.5,v.pitch));roll=v.roll;distance=Math.max(1e-6,Math.min(10000,v.distance));freePos=[...v.freePos];if([...$('camera').options].some(o=>o.value===v.cameraMode))cameraMode=$('camera').value=v.cameraMode;if([...$('frame').options].some(o=>o.value===v.frame))frame=$('frame').value=v.frame;if(v.cameraVersion!==3&&!['orbit','free'].includes(cameraMode))distance=focusDistance();
  cameraPan=Array.isArray(v.cameraPan)&&v.cameraPan.length===3&&v.cameraPan.every(Number.isFinite)?[...v.cameraPan]:[0,0,0];
@@ -7755,7 +7501,7 @@ function civilizationUI(){
  readoutText('civMetricUnit',civ.alive||incubation?years.unit:'');
  $('civilizationStatus').title=civ.alive?`已存活 ${civ.lifespan.toFixed(1)} 叙事年`:'';
  $('civSummary').textContent=civ.terminal?(civ.history?'行星历史已封存。三星继续演算，忽略无法解析的行星残余物。':'行星历史已封存，最后状态已保存。'):civ.eco?.extinct?(civ.history?.recovery?'文明群体已消亡；深层生命进入漫长恢复，复苏过程受环境制约。':'行星仍在运行；没有可用的生命恢复途径。'):civ.eco?.collapsed?'幸存群体保留着部分知识，等待环境与储备允许重建。':civ.alive?`第 ${civ.number} 号文明 · ${civ.stageName}。${civ.status||civ.climate.bodyState}。`:`正在等待第 ${civ.number} 号文明的适宜环境。`;
- const continuity=civ.historyPolicy==='persistent-world/v4'?null:civ.eco?.continuity;
+ const continuity=civ.historyPolicy==='observatory-history/v1'?null:civ.eco?.continuity;
  $('continuityInfo').hidden=!continuity&&!civ.history;
  if(civ.history)$('continuityInfo').textContent=civ.history.recovery?'生命恢复 '+Math.floor(civ.history.recovery.progress/civ.history.recovery.required*100)+'%。只有适宜环境才能积累恢复进度，再次受灾会倒退；不保证何时出现下一轮文明。':'同一个世界，多轮文明兴亡。正常脱水与纪元更替不换号；严重损伤或储备耗尽可能终结文明。';
  if(continuity)$('continuityInfo').textContent=`社会延续 ${continuity.value.toFixed(0)} / 100。长期乱纪元与休眠会损耗社会联系；归零时本轮文明终结，幸存者须等待恒纪元重建。短暂避难不换号。`;
@@ -7793,7 +7539,6 @@ function playbackUI(){$('pause').innerHTML=stopped()?'<svg viewBox="0 0 24 24"><
 function togglePause(){if(state?.reason){notify(state.reason,true);return;}paused=!paused;credit=0;playbackUI();}
 function init(newScene=scene,center=true,onReady=null){
  const request=structuredClone(newScene),token=++generation;
- if(request.checkpoint?.civilization?.terminal&&request.checkpoint.civilization.climate.cause==='天体逃逸'&&request.checkpoint.civilization.observationVersion!==2){const backup='threeBody.beforeRecovery.'+(request.worldId||'import');if(!storageRead(backup)&&!storageWrite(backup,request)){notify('未能备份旧世界，请先导出完整检查点后再接续。',true);return;}}
  pendingWorker?.terminate();loading=true;credit=0;
  const url=URL.createObjectURL(new Blob([$('physics-source').textContent,'\n',$('worker-source').textContent],{type:'text/javascript'}));
  let candidate;try{candidate=new Worker(url);}catch{loading=false;notify('无法启动演算线程，当前世界已保留。',true);return;}finally{URL.revokeObjectURL(url);}
@@ -7813,9 +7558,7 @@ function init(newScene=scene,center=true,onReady=null){
    if(request.checkpoint){paused=true;compare=['same','half','perturb'].includes(request.compare)?request.compare:'';$('compare').value=compare;restoreView(request.view);}
    $('sceneName').textContent=scene.name||'自定义三体';$('sceneNote').textContent=scene.note||'自定义初始状态';
    $('worldSeed').value=Number.isInteger(scene.seed)?String(scene.seed):'';
-   $('seedVersion').value=scene.confinement?'v5':scene.historyPolicy==='persistent-world/v4'?'v4':scene.model==='science-fiction/v3'?'v3':scene.generator==='bounded-three-body/v1'?'v1':'v2';
-   $('modelVersion').textContent=scene.confinement?'文明世界 v5':scene.historyPolicy==='persistent-world/v4'?'持续世界 v4':scene.model==='science-fiction/v3'?'环境与文明 v3':'历史规则 v1 / v2';$('modelHelp').textContent=scene.confinement?'引力演算叠加科幻外围约束，使远离的天体有机会返回；同一世界持续演化，不自动重置轨道。约束不保证文明存活，恒星接触时暂停。':scene.historyPolicy==='persistent-world/v4'?'层级三星随机初值；同一世界内文明兴亡，轨道持续演算。稳定性筛选不能保证永久稳定；生命恢复是科幻演绎。':scene.model==='science-fiction/v3'?'引力与温度按统一物理单位计算；文明能力、灾害耐受与叙事年属于科幻设定。':'这个世界保留历史计算规则。生成随机新世界即可使用文明世界 v5，旧存档不会自动改写。';$('seedInfo').textContent=Number.isInteger(scene.seed)?`种子 ${scene.seed} · ${scene.familyName||'紧凑分布 v1'}。重演保留当前初值；生成新世界使用文明世界 v5。`:'当前是固定初值场景；重演不会随机改变轨道。';
-   $('preset').value=Number.isInteger(scene.seed)?'random':Object.keys(presets).find(k=>presets[k].name===scene.name)||'custom';
+   $('modelVersion').textContent='三体文明模拟 · 1.0';$('modelHelp').textContent='引力演算叠加科幻外围约束，同一世界持续演化，不自动重置轨道。文明能否延续取决于环境与生存条件。';$('seedInfo').textContent=Number.isInteger(scene.seed)?`种子 ${scene.seed} · ${scene.familyName}。相同种子可重演相同初值。`:'自定义初值世界。';
    $('sceneEditor').value=JSON.stringify({m:scene.m,p:scene.p,v:scene.v,h:scene.h||.0002,observer:scene.observer,...(scene.model?{model:scene.model}:{}),...(scene.historyPolicy?{historyPolicy:scene.historyPolicy}:{}),...(scene.confinement?{confinement:scene.confinement}:{})},null,2);
    $('notice').hidden=true;lastSave=performance.now();onReady?.();
   }
@@ -7848,9 +7591,9 @@ function updateCameraRig(dt,b,now){
  const planet=state.civilization.planet.p.map((x,k)=>x-(frame==='inertial'?0:state.p[Number(frame)*3+k]));
  let desired;
  if(cameraMode==='orbit'){
-  const initialExtent=(scene.generator==='structured-three-body/v2'||scene.model==='science-fiction/v3')?Math.max(...[0,1,2].map(i=>Math.hypot(...scene.p.slice(i*3,i*3+3)))):0;
+  const initialExtent=(scene.model==='observatory-physics/v1')?Math.max(...[0,1,2].map(i=>Math.hypot(...scene.p.slice(i*3,i*3+3)))):0;
   const nearby=[...stars,...(showPlanet&&!state.civilization.terminal?[planet]:[])].filter(p=>Math.hypot(...p)<Math.max(8,initialExtent*3));
-  desired=orbitAutoFrame&&nearby.length?cameraFrame(nearby,b,w,h,{maximum:Math.max(12,initialExtent*5),...(scene.historyPolicy==='persistent-world/v4'?{verticalSpan:.13,verticalOffset:.15}:{})}):{target:orbitAnchor,distance:orbitDistance};
+  desired=orbitAutoFrame&&nearby.length?cameraFrame(nearby,b,w,h,{maximum:Math.max(12,initialExtent*5),...(scene.historyPolicy==='observatory-history/v1'?{verticalSpan:.13,verticalOffset:.15}:{})}):{target:orbitAnchor,distance:orbitDistance};
  }else{
   const index=cameraMode==='planet'?3:Number(cameraMode),positions=[...stars,planet];
   desired=observationFrame(positions[index],positions.filter((_,i)=>i!==index),displayRadius(index),b,w,h);
@@ -7887,7 +7630,7 @@ function setPanel(open){$('panel').hidden=!open;$('clock').setAttribute('aria-ex
 function toggleClean(){clean=!clean;document.body.classList.toggle('clean',clean);$('restore').hidden=!clean;if(clean){setPanel(false);document.body.classList.add('active');setTimeout(()=>document.body.classList.remove('active'),2500);}}
 async function fullScreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{notify('当前窗口不支持全屏，请在独立浏览器中按 F11。');}}
 $('clock').onclick=$('settings').onclick=()=>setPanel($('panel').hidden);$('closePanel').onclick=()=>setPanel(false);$('pause').onclick=$('panelPause').onclick=togglePause;$('reset').onclick=()=>{resetCamera();init();};$('fullscreen').onclick=fullScreen;$('hide').onclick=$('restore').onclick=toggleClean;
-$('preset').onchange=e=>{resetCamera();if(e.target.value==='random')newWorld();else if(presets[e.target.value])init(presets[e.target.value]);};function applyPlaybackSpeed(){speed=$('speed').value==='custom'?customSpeed:170;credit=0;$('speedValue').textContent=(speed>=1e6?speed.toExponential(2):speed)+' 叙事年/秒';$('speedValue').title=String(speed)+' 叙事年/秒';ui();}
+function applyPlaybackSpeed(){speed=$('speed').value==='custom'?customSpeed:170;credit=0;$('speedValue').textContent=(speed>=1e6?speed.toExponential(2):speed)+' 叙事年/秒';$('speedValue').title=String(speed)+' 叙事年/秒';ui();}
 $('speed').onchange=()=>{const custom=$('speed').value==='custom';$('customSpeedControl').hidden=!custom;$('customSpeed').value=customSpeed;$('customSpeed').removeAttribute('aria-invalid');$('customSpeedError').hidden=true;applyPlaybackSpeed();};
 $('customSpeed').oninput=e=>{const field=$('customSpeed'),value=field.valueAsNumber,valid=Number.isFinite(value)&&value>=.01;field.setAttribute('aria-invalid',String(!valid));$('customSpeedError').hidden=valid;if(valid){customSpeed=value;applyPlaybackSpeed();if(e?.type==='input')saveSettings();}};
 $('step').onclick=()=>{if(!busy&&ready&&paused&&!loading&&!hostPaused){busy=true;$('step').disabled=true;worker.postMessage({type:'advance',steps:1});}};
@@ -7914,7 +7657,7 @@ async function refreshWorldHistory(){
   actions.className='history-actions';
   const action=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){notify(e.message,true);}finally{b.disabled=false;}};actions.append(b);};
   if(r.envelope){action('继续',async()=>importWorld(structuredClone(r.envelope)));action('重演初值',async()=>{resetCamera();init(structuredClone(r.envelope.initial),true,()=>notify('已从历史初值开启新一轮，原记录保留。'));});}
-  else if(r.seed!==null&&['narrative-world/v5','persistent-world/v4','science-fiction/v3','structured-three-body/v2','bounded-three-body/v1'].includes(r.version))action('按种子重演',async()=>{resetCamera();init(generateWorld(r.seed,r.version));});
+  else if(r.seed!==null&&r.version==='observatory-world/v1')action('按种子重演',async()=>{resetCamera();init(generateWorld(r.seed,r.version));});
   action('查看日志',async()=>{const events=await chronicles.all(r.id);$('historyLogTitle').textContent=r.seed===null?'旧世界日志':`种子 ${r.seed} · 历史日志`;$('historyLogStatus').textContent=`共 ${events.length} 条记录，显示最近 200 条；导出可保存全部。`;$('historyLog').hidden=false;fillEvents($('historyLogEvents'),events.slice(0,200));});
   action('导出',async()=>{const events=await chronicles.all(r.id);const output=r.envelope?{...r.envelope,chronicle:events.filter(e=>e.t<=r.envelope.checkpoint.physics.t+1e-9&&(!Number.isSafeInteger(e.id)||e.id<=r.envelope.checkpoint.civilization.eventSerial))}:r.archive?{...r.archive,civilization:{...r.archive.civilization,logs:events}}:{format:'three-body-history-log/v1',worldId:r.id,seed:r.seed,logs:events};download(JSON.stringify(output,null,2),`world-${r.seed??'unknown'}-${r.id}.json`);});
   li.append(title,meta,actions);return li;
@@ -7927,27 +7670,38 @@ $('moreWorlds').onclick=()=>{worldListLimit+=12;refreshWorldHistory().catch(e=>n
 $('closeHistoryLog').onclick=()=>$('historyLog').hidden=true;
 async function importCivilizationArchive(s){
  const c=s.civilization;if(!c||!Array.isArray(c.logs)||c.logs.length>100000||c.logs.some(e=>!e||!Number.isFinite(e.t)||!Number.isFinite(e.year)||typeof e.text!=='string'||e.text.length>500||!['observation','era','birth','death','terminal','civilization','astronomy'].includes(e.kind))||!Number.isFinite(c.t)||c.t<0||!Number.isInteger(s.seed)||s.seed<0||s.seed>0xffffffff)throw Error('文明日志格式无效。');
- const id=typeof s.worldId==='string'&&s.worldId.length<=150?s.worldId:crypto.randomUUID(),version=s.generator==='narrative-world/v5'?'narrative-world/v5':c.historyPolicy==='persistent-world/v4'?'persistent-world/v4':c.model==='science-fiction/v3'?'science-fiction/v3':'版本未记录';
+ const id=typeof s.worldId==='string'&&s.worldId.length<=150?s.worldId:crypto.randomUUID(),version=s.generator==='observatory-world/v1'?'observatory-world/v1':'版本未记录';
  await chronicles.append(id,c.logs);await worldLibrary.put({id,seed:s.seed,name:'导入的文明日志',version,year:c.t*1000,updated:new Date().toISOString(),started:'',status:'仅日志 · 无完整检查点',logsOnly:true,archive:structuredClone(s)});
  $('worldHistory').open=true;await refreshWorldHistory();notify('日志已加入世界历史。仅日志不能恢复轨道进度；可查看历史，已知版本可从种子重演。');
 }
-function newWorld(seed){try{const next=seed===undefined?freshWorld():generateWorld(seed,$('seedVersion').value);resetCamera();init(next,true,()=>{paused=reduced;notify(`新世界已生成 · 种子 ${next.seed}`);});}catch(e){notify(e.message,true);}}
+function newWorld(seed){try{const next=seed===undefined?freshWorld():generateWorld(seed);resetCamera();init(next,true,()=>{paused=reduced;notify(`新世界已生成 · 种子 ${next.seed}`);});}catch(e){notify(e.message,true);}}
 $('newWorld').onclick=$('restartWorld').onclick=()=>newWorld();
 $('replayWorld').onclick=()=>{resetCamera();init(scene,true,()=>notify('已重演相同初值，轨道与事件会再次复现。'));};
 $('applySeed').onclick=()=>{const raw=$('worldSeed').value.trim();if(!/^\d{1,10}$/.test(raw)){notify('请输入 0～4294967295 的整数种子。');return;}newWorld(Number(raw));};
 $('showChronicle').onchange=e=>$('chronicle').hidden=!e.target.checked;
 $('showPlanet').onchange=e=>showPlanet=e.target.checked;
-$('exportChronicle').onclick=async()=>{if(!state?.civilization)return;const id=worldId,snapshot=structuredClone(state.civilization),metadata={scene:scene.name,seed:scene.seed,generator:scene.generator,worldId:id};await chronicles.append(id,snapshot.logs);const events=(await chronicles.all(id)).filter(e=>e.t<=snapshot.t+1e-9&&(!Number.isSafeInteger(e.id)||e.id<=snapshot.eventSerial));download(JSON.stringify({format:'civilization-archive/v2',...metadata,model:'轨道观测与随机文明纪事；非真实气候或社会预测',civilization:{...snapshot,logs:events}},null,2),'civilization-archive.json');notify('本机已保存的完整文明日志已导出。');};
+$('exportChronicle').onclick=async()=>{if(!state?.civilization)return;const id=worldId,snapshot=structuredClone(state.civilization),metadata={scene:scene.name,seed:scene.seed,generator:scene.generator,worldId:id};await chronicles.append(id,snapshot.logs);const events=(await chronicles.all(id)).filter(e=>e.t<=snapshot.t+1e-9&&(!Number.isSafeInteger(e.id)||e.id<=snapshot.eventSerial));download(JSON.stringify({format:'observatory-archive/v1',...metadata,model:'轨道观测与随机文明纪事；非真实气候或社会预测',civilization:{...snapshot,logs:events}},null,2),'civilization-archive.json');notify('本机已保存的完整文明日志已导出。');};
 $('export').onclick=async()=>{if(!latestCheckpoint||loading)return;const envelope=structuredClone(saveEnvelope());const events=await chronicles.all(envelope.worldId);envelope.chronicle=events.filter(e=>e.t<=envelope.checkpoint.physics.t+1e-9&&(!Number.isSafeInteger(e.id)||e.id<=envelope.checkpoint.civilization.eventSerial));download(JSON.stringify(envelope,null,2),'three-body-world-'+envelope.checkpoint.physics.t.toFixed(3)+'.json');notify('完整世界与文明档案已导出。');};
 // The same validation source is also evaluated locally to reject malformed input before resetting a running scene.
 const validate=Function($('physics-source').textContent+'; return validateScene;')();
+// Metadata-only handoff of the immediately preceding preview; no retired engines are loaded.
+function adoptPreviewSave(saved){
+ if(saved?.format!=='three-body-world/v2'||saved.initial?.generator!=='narrative-world/v5'||!saved.initial.confinement||!saved.checkpoint?.physics?.confinement||saved.checkpoint?.civilization?.rules?.low!==-180||saved.checkpoint.civilization.rules.dormancyConsumption!==.0002)return saved;
+ const s=structuredClone(saved),cp=s.checkpoint;
+ s.format='observatory-save/v1';cp.format='observatory-checkpoint/v1';
+ for(const state of [s.initial,cp.physics,cp.twin,cp.civilization]){if(!state)continue;state.model='observatory-physics/v1';state.historyPolicy='observatory-history/v1';}
+ s.initial.generator='observatory-world/v1';s.initial.note=`文明世界 · 种子 ${s.initial.seed}`;
+ cp.civilization.observationVersion=1;cp.civilization.rules.version=1;cp.civilization.history.version=1;
+ return s;
+}
 function importWorld(s){
- if(s?.format==='civilization-archive/v2'){importCivilizationArchive(s).catch(e=>notify('日志导入失败：'+e.message,true));return;}
+ s=adoptPreviewSave(s);
+ if(s?.format==='observatory-archive/v1'){importCivilizationArchive(s).catch(e=>notify('日志导入失败：'+e.message,true));return;}
 
- if(s?.format==='three-body-world/v2'){
+ if(s?.format==='observatory-save/v1'){
   if(s.chronicle!==undefined&&(!Array.isArray(s.chronicle)||s.chronicle.some(e=>!e||!Number.isFinite(e.t)||!Number.isFinite(e.year)||typeof e.text!=='string'||e.text.length>500||!['observation','era','birth','death','terminal','civilization','astronomy'].includes(e.kind))))throw Error('完整事件档案格式无效。');
   validate(s.initial);validate(s.checkpoint?.physics);init(s,false,()=>notify('世界检查点已恢复。点击继续接着演变。'));
- }else{validate(s);init(s,false,()=>{paused=true;notify('旧格式状态已导入，文明从新的观测段开始。');});}
+ }else{throw Error('请导入本版本导出的完整世界或文明档案。');}
 }
 $('import').onclick=()=>$('fileInput').click();$('fileInput').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>20000000)throw Error('文件过大，请选择小于 20 MB 的 JSON。');importWorld(JSON.parse(await file.text()));}catch(err){notify('导入失败：'+err.message,true);}e.target.value='';};
 $('saveWorld').onclick=()=>{if(!latestCheckpoint||loading)return;worldLibrary.save(saveEnvelope());if(storageWrite(storageKeys.manual,saveEnvelope())){refreshSaveStatus();notify('已保存完整检查点。');}};
@@ -7956,7 +7710,7 @@ $('bodyScale').onchange=e=>{bodyScale=Number(e.target.value);cameraZoom=1;camera
 $('quality').onchange=e=>{quality=e.target.value;resize();};$('fps').onchange=e=>fps=Number(e.target.value);
 document.querySelector('.panel-content').addEventListener('change',saveSettings);
 refreshSaveStatus();
-for(const key of [storageKeys.manual,storageKeys.auto]){const saved=storageRead(key);if(saved?.format==='three-body-world/v2'&&saved.worldId&&saved.initial&&saved.checkpoint?.civilization&&saved.checkpoint?.physics)worldLibrary.save(saved);}
+for(const key of [storageKeys.manual,storageKeys.auto]){const saved=storageRead(key);if(saved?.format==='observatory-save/v1'&&saved.worldId&&saved.initial&&saved.checkpoint?.civilization&&saved.checkpoint?.physics)worldLibrary.save(saved);}
 $('applyScene').onclick=()=>{try{let s=JSON.parse($('sceneEditor').value);validate(s);s.name='自定义三体';s.note='自定义初值 · 质心参考系';delete s.t;init(s,true,()=>{paused=true;notify('初值已应用。点击继续开始演算。');});}catch(err){notify('初值无效：'+err.message,true);}};
 canvas.addEventListener('pointerdown',e=>{pointerStart={x:e.clientX,y:e.clientY,moved:false};orientationGoal=null;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);lastInteraction=performance.now();});
 canvas.addEventListener('pointermove',e=>{let old=pointers.get(e.pointerId);if(!old)return;if(pointerStart&&!pointerStart.moved&&(Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y)>6||pointers.size>1)){pointerStart.moved=true;if(cameraMode==='orbit'){orbitAutoFrame=false;orbitAnchor=[...target];orbitDistance=distance;}}const dx=e.clientX-old.x,dy=e.clientY-old.y;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){let a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(previousPinch&&d>0)zoomCamera(previousPinch/d,(a[0].x+a[1].x)/2,(a[0].y+a[1].y)/2);previousPinch=d;}else{yaw-=dx*.004;pitch=Math.max(-1.5,Math.min(1.5,pitch+dy*.004));}lastInteraction=performance.now();});
@@ -7984,12 +7738,12 @@ function animate(now){requestAnimationFrame(animate);const dt=last?Math.min((now
  }
  if(now-lastUI>180){ui();lastUI=now;}
 }
-// Wallpaper Engine can import the same standalone HTML as a web wallpaper.
+// Optional desktop host pause and frame-rate integration.
 window.wallpaperPropertyListener={setPaused(value){hostPaused=Boolean(value);credit=0;last=0;playbackUI();},applyGeneralProperties(p){if(Number.isFinite(p.fps)&&p.fps>0)hostFps=p.fps;}};
 const savedSettings=storageRead(storageKeys.settings);
 if(savedSettings?.version===1&&savedSettings.values){for(const [id,value] of Object.entries(savedSettings.values)){if(id==='bodyScale'&&savedSettings.displayVersion!==2)continue;if(id==='trails'&&savedSettings.trailVersion!==2)continue;if(!['speed','customSpeed','bodyScale','quality','fps','camera','frame','autoOrbit','trails','showLabels','starfield','glow','trailLength','showChronicle','showPlanet'].includes(id))continue;const el=$(id);if(el.type==='checkbox'){if(typeof value!=='boolean')continue;el.checked=reduced&&id==='autoOrbit'?false:value;}else if(el.tagName==='SELECT'){if(![...el.options].some(o=>o.value===String(value)))continue;el.value=value;}else{if(!Number.isFinite(+value)||(el.min!==''&&+value<+el.min)||(el.max!==''&&+value>+el.max))continue;el.value=value;}const handler=el.onchange||el.oninput;handler?.({target:el});}}
-const autoResume=storageRead(storageKeys.auto);
-if(autoResume?.format==='three-body-world/v2'){try{validate(autoResume.initial);validate(autoResume.checkpoint?.physics);init(autoResume,false,()=>{paused=reduced;notify(scene.model?'已接续上次自动保存的世界。':'已接续历史世界。生成随机新世界可使用文明世界 v5。');});}catch{init();notify('自动存档格式无效，已开启新世界。');}}else init();
+const autoResume=adoptPreviewSave(storageRead(storageKeys.auto)||storageRead('threeBody.auto.v2'));
+if(autoResume?.format==='observatory-save/v1'){try{validate(autoResume.initial);validate(autoResume.checkpoint?.physics);init(autoResume,false,()=>{paused=reduced;notify('已接续上次自动保存的世界。');});}catch{init();notify('自动存档格式无效，已开启新世界。');}}else init();
 requestAnimationFrame(animate);
 
 $('findPlanet').onclick=()=>{$('camera').value='planet';$('camera').onchange({target:$('camera')});saveSettings();};

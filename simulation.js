@@ -1,10 +1,10 @@
 // Fictional, translation-invariant outer potential. No resets or random kicks.
-const ConfinedBase=typeof module!=='undefined'?require('./persistent-physics.js').PersistentSimulation:PersistentSimulation;
-class ConfinedSimulation extends ConfinedBase {
+const ConfinedBase=typeof module!=='undefined'?require('./planet-system.js').PlanetSystem:PlanetSystem;
+class Simulation extends ConfinedBase {
  constructor(scene,h=.0002,center=true){
   super(scene,h,center);
-  if(scene.model!=='science-fiction/v3'||scene.historyPolicy!=='persistent-world/v4')throw Error('外围约束需要持续世界的物理与文明规则。');
-  this.confinement=ConfinedSimulation.validateConstraint(scene.confinement);
+  if(scene.model!=='observatory-physics/v1'||scene.historyPolicy!=='observatory-history/v1')throw Error('外围约束需要持续世界的物理与文明规则。');
+  this.confinement=Simulation.validateConstraint(scene.confinement);
   this.e0=this.energy();
  }
  static validateConstraint(c){
@@ -25,14 +25,14 @@ class ConfinedSimulation extends ConfinedBase {
  energy(y=this.y){return super.energy(y)+(this.confinement?this.field(y).potential:0);}
  snapshot(){return {...super.snapshot(),...(this.confinement?{confinement:{...this.confinement},energyConvention:'gravity-plus-confinement/v1'}:{})};}
  static restore(d){
-  const constraint=ConfinedSimulation.validateConstraint(d.confinement);
+  const constraint=Simulation.validateConstraint(d.confinement);
   if(d.energyConvention!=='gravity-plus-confinement/v1')throw Error('约束能量版本无效。');
   // Validate the old checkpoint contract with its gravitational energy; then
   // independently validate the saved total energy including the outer potential.
-  const probe=Object.create(ConfinedSimulation.prototype);probe.m=Float64Array.from(d.m||[]);probe.planetMass=3.003e-6;probe.y=d.y;probe.retiredPlanet=d.retiredPlanet;probe.confinement=constraint;
+  const probe=Object.create(Simulation.prototype);probe.m=Float64Array.from(d.m||[]);probe.planetMass=3.003e-6;probe.y=d.y;probe.retiredPlanet=d.retiredPlanet;probe.confinement=constraint;
   const legacy={...d,e0:ConfinedBase.prototype.energy.call(probe)};
-  const s=ConfinedBase.restore(legacy);Object.setPrototypeOf(s,ConfinedSimulation.prototype);s.confinement=constraint;s.e0=d.e0;
+  const s=ConfinedBase.restore(legacy);Object.setPrototypeOf(s,Simulation.prototype);s.confinement=constraint;s.e0=d.e0;
   if(!Number.isFinite(s.e0)||Math.abs((s.energy()-s.e0)/Math.max(Math.abs(s.e0),1e-15))>1.01e-5)throw Error('外围约束总能量误差超出容限。');return s;
  }
 }
-if(typeof module!=='undefined')module.exports={ConfinedSimulation};
+if(typeof module!=='undefined')module.exports={Simulation};

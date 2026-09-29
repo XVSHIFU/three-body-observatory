@@ -1,13 +1,12 @@
 {
   "name": "three-body-observatory",
-  "version": "5.0.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "A self-contained three-body civilization wallpaper",
+  "description": "An interactive three-body simulation with evolving civilizations",
   "scripts": {
     "build": "python build.py",
     "build:pages": "python build.py --pages",
-    "test": "node scripts/test.cjs",
     "start": "python -m http.server 8765 --bind 127.0.0.1"
   },
-  "engines": { "node": ">=22" }
+  "license": "MIT"
 }

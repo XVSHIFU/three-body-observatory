@@ -1,115 +1,111 @@
-/* Deterministic civilization narrative driven by the observed environment.
- * A massless observer planet does not change the three-star experiment.
- * Story years are explicitly fictional: 1000 story years = 1 simulation unit.
- */
-const StoryAPI=typeof module!=='undefined'?require('./narrative-engine.js'):{NarrativeEngine,STORY_NAMES,storyHash};
-const CIV_RULES=Object.freeze({version:1,yearsPerUnit:1000,birthDuration:.05,low:-100,high:200,stableLow:-55,stableHigh:70,flyingTemp:-70,flyingDistance:2,overhead:.3,tear:.21,collision:.2,escape:80,luminosity:[1.5,.5,.1],distanceScale:7});
-function eraNarrative(c){
- if(c.era==='恒纪元')return '恒纪元到来，地表重新容许复苏与建设；没有人知道这段安宁会持续多久。';
- if(c.era.includes('凌空'))return c.era+'：恒星逼近，强光覆盖地表，阴影成为最后的庇护。';
- if(c.era.includes('飞星'))return c.era+'：太阳退成遥远的光点，地表持续冷却，漫长的寒夜正在降临。';
- return c.temperature< -50?'乱纪元降临，严寒迫使地表活动收缩，地下庇护所等待下一次转暖。':'乱纪元降临，日照失去稳定节律，文明必须在复苏与避难之间寻找生机。';
-}
-function ruinNarrative(c){
- if(c.cause.includes('撕裂'))return '引力灾变撕开了文明赖以生存的世界，地下庇护所也未能幸免。';
- if(c.cause.includes('相撞'))return '恒星系统发生灾变，最后的观测记录停在了异常天光之中。';
- if(c.cause.includes('逃逸'))return '行星远离了熟悉的星空，文明的信号消失在深空。';
- return c.temperature<0?'寒冷越过生存极限，复苏再未发生；城市与未完成的星图一同封入冰层。':'酷热越过生存极限，避难所失去了庇护作用，只留下无声的城市遗迹。';
-}
-function civilizationClimate(distances,starDistances,rules=CIV_RULES){
- const flux=distances.reduce((s,d,i)=>s+1361*rules.luminosity[i]/(Math.max(.01,d)*1e12/rules.distanceScale/1.496e11)**2,0);
- const base=(flux*.7/(4*5.67e-8))**.25-273.15;
- const albedo=.3+.3*Math.min(1,Math.max(0,-base/20));
- const temperature=(flux*(1-albedo)/(4*5.67e-8))**.25-273.15;
- const overhead=distances.filter(d=>d<rules.overhead).length;
- const flying=temperature<rules.flyingTemp?distances.filter(d=>d>rules.flyingDistance).length:0;
- const era=overhead?['','巨日凌空','双日凌空','三日凌空'][overhead]:flying?['','飞星','双飞星','三飞星'][flying]:temperature>=rules.stableLow&&temperature<=rules.stableHigh?'恒纪元':'乱纪元';
- const near=distances.indexOf(Math.min(...distances));
- let cause='',terminal=false;
- if(distances[near]<rules.tear){cause='大撕裂（恒星 '+['α','β','γ'][near]+'）';terminal=true;}
- else if(distances[near]<rules.collision){cause='行星与恒星 '+['α','β','γ'][near]+' 相撞';terminal=true;}
- else if(starDistances.some(d=>d<rules.collision)){const pair=starDistances.findIndex(d=>d<rules.collision);cause='恒星相撞（'+['α 与 β','α 与 γ','β 与 γ'][pair]+'，触发叙事距离阈值）';terminal=true;}
- else if(temperature<rules.low)cause=flying?era+'（低温）':'低温';
- else if(temperature>rules.high)cause=overhead?era+'（高温）':'高温';
- return {temperature,flux,era,bodyState:temperature>=-50&&temperature<=70?'浸泡':'脱水',cause,terminal,planetDistances:[...distances],starDistances:[...starDistances]};
-}
-class Civilization {
+// Literary world history. Novel-inspired state transitions, not an alien
+// biology prediction. Ordinary dormancy and an era label never kill a society.
+const PersistentCivBase=typeof module!=='undefined'?require('./climate.js'):{ClimateCivilization,ECO_RULES};
+const PersistentStory=typeof module!=='undefined'?require('./narrative-engine.js'):{NarrativeEngine,storyHash};
+const PersistentEngineering=typeof module!=='undefined'?require('./late-engineering.js'):{LateEngineering};
+// 120 C is the start of cumulative fictional refuge damage, not an immediate
+// death temperature or a threshold specified by the novel.
+const HISTORY_RULES=Object.freeze({...PersistentCivBase.ECO_RULES,high:120,heatCapacity:5e6});
+// Fictional dehydrated biology: cold storage is inexpensive, not immortal.
+// These are authored survival parameters, not temperatures stated by the novel.
+const NARRATIVE_HISTORY_RULES=Object.freeze({...HISTORY_RULES,low:-180,dormancyConsumption:.0002});
+const persistentRules=sim=>({...NARRATIVE_HISTORY_RULES,luminosity:[...sim.luminosity]});
+class Civilization extends PersistentCivBase.ClimateCivilization {
  constructor(sim,source,center=true){
-  this.rules={...CIV_RULES,luminosity:[...CIV_RULES.luminosity]};
-  this.p=[...(source.observer?.p||[.05,-.05,0])];this.v=[...(source.observer?.v||[0,0,0])];
-  if(center){let M=source.m.reduce((a,b)=>a+b,0);for(let k=0;k<3;k++){this.p[k]-=source.m.reduce((s,m,i)=>s+m*source.p[i*3+k],0)/M;this.v[k]-=source.m.reduce((s,m,i)=>s+m*source.v[i*3+k],0)/M;}}
-  if(source.civilization?.planet){const planet=source.civilization.planet;for(const key of ['p','v']){if(!Array.isArray(planet[key])||planet[key].length!==3||planet[key].some(x=>!Number.isFinite(x)||Math.abs(x)>1e6))throw Error('文明行星存档包含无效坐标或速度。');this[key]=[...planet[key]];}}
-  this.eventSerial=0;this.outbox=[];this.narrativeSeed=Number.isInteger(source.seed)?source.seed:StoryAPI.storyHash(JSON.stringify([source.m,source.p,source.v,source.observer]));this.narrative=new StoryAPI.NarrativeEngine(this.narrativeSeed,1,sim.t);
-  this.number=1;this.alive=false;this.born=0;this.suitable=0;this.terminal=false;this.lastDeath=null;this.logs=[];this.records=[];this.lastEra='';this.t=sim.t;this.lastT=sim.t;
-  this.story={growth:0,stage:0,body:'',lastEvent:sim.t};
-  this.emit(sim.t,'开始观测三体世界。等待适宜环境中的文明苏醒。','observation');this.observe(sim);
+  super(sim,source,center);
+  this.rules=persistentRules(sim);
+  this.history={version:1,rng:PersistentStory.storyHash(`${this.narrativeSeed}/world-history-v4`),biosphere:100,recovery:null,reborn:false};
+  this.logs=[];this.outbox=[];this.eventSerial=0;this.lastEra='';
+  this.emit(sim.t,'同一片天空下，文明将经历各自的兴亡。脱水是等待，不是终结；新的文明只能从幸存者或漫长的生命恢复中出现。','observation',{eventId:'persistent_world'});this.observe(sim);
  }
- accel(p,stars,m){let a=[0,0,0];for(let i=0;i<3;i++){const d=p.map((x,k)=>stars[i*3+k]-x),r=Math.hypot(...d);for(let k=0;k<3;k++)a[k]+=m[i]*d[k]/Math.max(r,.01)**3;}return a;}
- advance(oldStars,sim){
-  if(this.terminal)return;
-  const h=sim.h,a=this.accel(this.p,oldStars,sim.m),next=this.p.map((x,k)=>x+h*this.v[k]+.5*h*h*a[k]);
-  const an=this.accel(next,sim.p,sim.m),v=this.v.map((x,k)=>x+.5*h*(a[k]+an[k]));
-  if([...next,...v].some(x=>!Number.isFinite(x))){this.terminal=true;this.emit(sim.t,'文明观察暂停：行星数值异常；未判定文明毁灭。','observation');return;}
-  this.p=next;this.v=v;this.observe(sim);
- }
- emit(t,text,kind,meta={}){const entry={t,year:t*this.rules.yearsPerUnit,text,kind,id:++this.eventSerial,...meta};this.logs.unshift(entry);this.logs.length=Math.min(this.logs.length,120);this.outbox.push(entry);}
- drainEvents(){const events=this.outbox;this.outbox=[];return events;}
+ random(){this.history.rng=(this.history.rng+0x6D2B79F5)>>>0;let t=this.history.rng;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;}
  observe(sim){
-  const dt=Math.max(0,sim.t-this.lastT);this.lastT=sim.t;this.t=sim.t;
-  const distances=[0,1,2].map(i=>Math.hypot(...this.p.map((x,k)=>x-sim.p[i*3+k])));
-  const pairs=[[0,1],[0,2],[1,2]].map(([i,j])=>Math.hypot(...[0,1,2].map(k=>sim.p[i*3+k]-sim.p[j*3+k])));
-  const c=civilizationClimate(distances,pairs,this.rules);this.climate=c;
-  // Distance from an arbitrary origin is not a death or escape criterion.
-  this.updateLife(c,sim.t,dt,sim);
+  if(this.terminal&&this.history){
+   this.t=this.lastT=sim.t;this.p=[...sim.planet.p];this.v=[...sim.planet.v];this.eraObserver.observe(sim.t,this.climate.flux);this.engineering.nextTick=Math.floor((sim.t+1e-10)/.05)+1;
+   if(sim.event?.type==='stellar-contact'&&this.eco.phase!=='模型边界'){this.eco.phase='模型边界';this.emit(sim.t,'恒星进入物理接触区间，后续合并与流体过程超出模型，演算暂停。没有将接触记作三颗恒星全部毁灭。','observation',{eventId:'stellar_model_boundary'});}return;
+  }
+  super.observe(sim);
  }
  updateLife(c,t,dt,sim=null){
-  this.t=t;this.climate=c;
-  if(c.era!==this.lastEra){this.emit(t,eraNarrative(c),'era');this.lastEra=c.era;}
-  if(c.cause){
-   this.suitable=0;
-   if(this.alive){const record={number:this.number,start:this.born,end:t,lifespan:(t-this.born)*this.rules.yearsPerUnit,cause:c.cause};this.records.unshift(record);this.records.length=Math.min(this.records.length,100);this.lastDeath=record;
-    const stage=StoryAPI.STORY_NAMES[this.story.stage]||'复苏初期';this.narrative.jobs=[];
-    this.emit(t,`第${this.number}号文明毁灭于${c.cause}，存活${record.lifespan.toFixed(1)}叙事年，止步于${stage}。${ruinNarrative(c)}`,'death');this.number++;this.alive=false;
-   }
-   if(c.terminal&&!this.terminal){this.terminal=true;this.emit(t,c.cause+'；本轮文明叙事终止，恒星演算继续。可生成新世界或重演当前初值。','terminal');}
-  }else if(!this.terminal&&!this.alive){this.suitable+=dt;if(this.suitable+1e-12>=this.rules.birthDuration){this.alive=true;this.born=t;this.suitable=0;this.story={growth:0,stage:0,body:c.bodyState,lastEvent:t};this.narrative=new StoryAPI.NarrativeEngine(this.narrativeSeed,this.number,t);this.emit(t,`第${this.number}号文明建立。`+(c.bodyState==='脱水'?'居民仍需以脱水休眠度过恶劣环境，庇护所保存着最初的知识与复苏的希望。':this.number>1?'后来者在遗迹旁点燃火光，开始记录属于自己的天空。':'第一批复苏者走出庇护所，在尚可生存的地表点燃火光。'),'birth');}}
-  else if(!this.terminal&&this.alive){
-   const s=this.story;
-   if(c.era==='恒纪元'&&c.bodyState==='浸泡')s.growth+=dt*this.rules.yearsPerUnit;
-   if(s.body!==c.bodyState&&(t-s.lastEvent)*this.rules.yearsPerUnit>=50){
-    this.emit(t,`第${this.number}号文明：`+(c.bodyState==='脱水'?'地表已不适宜活动，居民脱水休眠，守护者封闭庇护所，等待复苏的时机。':'环境重新容许浸泡复苏，庇护所开启，幸存者修补聚落并续写中断的观测记录。'),'observation');s.body=c.bodyState;s.lastEvent=t;
-   }
-   this.narrative.advance(this,t,sim);
+  if(!this.history){this.climate=c;return;}
+  this.t=t;this.climate=c;const e=this.eco,h=this.history,years=dt*1000;this.engineering.advance(this,t);
+  if(c.era!==this.lastEra){this.emit(t,c.era==='观测中'?'星表展开，观测者开始记录日照的变化。':c.era==='乱纪元'?'乱纪元到来。日照失去适宜而稳定的节律，下一次安宁仍无从确定。':c.bodyState==='浸泡'?'恒纪元到来。地表暂时容许复苏与建设，谁也不知道这段安宁会持续多久。':'恒纪元到来，日照渐趋平稳；地表仍需等待温度恢复。','era',{eventId:'world_era'});this.lastEra=c.era;}
+  if(c.terminal&&!this.terminal){
+   this.endSociety(t,c.cause,true);this.terminal=true;e.extinct=true;e.phase='行星历史封存';h.recovery=null;h.biosphere=0;
+   this.emit(t,`${c.cause}。行星地表历史封存；三星演算继续，忽略无法解析的行星残余物，不生成替代行星。`,'terminal',{eventId:'planet_end'});
+   sim?.retirePlanet(c.cause);if(sim){this.p=[...sim.planet.p];this.v=[...sim.planet.v];}return;
+  }
+  if(this.terminal)return;
+  const astroTick=Math.floor((t+1e-10)/.05);if(sim&&astroTick>e.lastAstronomyTick){if(!this.alive)this.narrative.astronomy(this,sim,t);e.lastAstronomyTick=astroTick;}
+  // Near-surface survivors and deep biological refugia are distinct. This
+  // reserve is fictional; sterilization is not inferred from a single hot frame.
+  if(c.temperature>450)h.biosphere=Math.max(0,h.biosphere-years*(c.temperature-450)/10000);
+  if(e.extinct){this.recoverLife(c,t,years);return;}
+  const benefits=this.engineering.benefits(),stats=this.narrative.stats;
+  const severity=Math.max(0,(this.rules.low-c.temperature)/100,(c.temperature-this.rules.high)/160),sleeping=c.bodyState==='脱水';
+  if(severity>0){
+   const damage=years*severity*(.08+.24*(1-stats.shelter/100))*(1.25-.7*stats.resources/100)*benefits.protection;
+   e.damage+=damage;e.health=Math.max(0,e.health-damage);
+   stats.resources=Math.max(0,stats.resources-years*severity*(.08+.12*(1-stats.shelter/100)));stats.shelter=Math.max(0,stats.shelter-years*severity*.012);
+   this.changePhase(this.alive?'地下避难':'遗迹期',t,this.alive?`第${this.number}号文明遭遇持续${c.temperature<0?'严寒':'酷热'}。干仓与地下设施正在承受损伤，复苏能力逐渐减少。`:null);this.suitable=0;
+  }else if(sleeping){
+   stats.resources=Math.max(0,Math.min(100,stats.resources-years*(this.rules.dormancyConsumption??.002)*benefits.dormancy+years*benefits.production/1000));
+   if(stats.resources===0)e.health=Math.max(0,e.health-years*.008);
+   this.changePhase(this.alive?'休眠守望':e.collapsed?'遗迹期':'等待复苏',t,this.alive?`第${this.number}号文明封闭干仓，进入脱水守望。只要复苏群体仍能维系，这段等待就属于同一轮历史。`:null);this.suitable=0;
+  }else{
+   e.health=Math.min(100,e.health+years*(e.collapsed?.025:.06));e.damage=Math.max(0,e.damage-years*.03);stats.resources=Math.min(100,stats.resources+years*(.012+benefits.production/1000));
+   if(this.alive)this.changePhase('地表建设',t,`第${this.number}号文明重新浸泡。干仓名册被展开，幸存者继续自己的历法。`);
+  }
+  // Continuity is descriptive in this model: it follows survival damage, never elapsed
+  // chaos/dormancy time. Health <= 20 is an explicit gameplay approximation.
+  e.continuity.value=e.health;e.continuity.warned=e.health<40;
+  if(this.alive&&e.health<=20)this.endSociety(t,severity?(c.temperature<0?'严寒摧毁复苏与协作体系':'酷热摧毁复苏与协作体系'):'干仓储备耗尽后的群体衰亡');
+  if(e.health<=.01){
+   this.endSociety(t,'文明群体失去复苏能力');e.extinct=true;e.collapsed=false;e.phase='遗迹世界';this.suitable=0;
+   h.recovery={progress:0,required:20000*50**this.random(),stage:0,started:t};
+   this.emit(t,'能够复苏的文明群体已消亡。深层生命是否能延续，要由后续环境检验；世界进入漫长的生命恢复期。','death',{eventId:'life_recovery_begin'});return;
+  }
+  if(!this.alive){
+   // A calm era label is not essential: actual conditions may support rebuilding
+   // within a variable sky. Require a continuous livable period, not one frame.
+   if(!severity&&!sleeping&&e.health>=35)this.suitable+=dt;else this.suitable=0;
+   if(this.suitable+1e-12>=this.rules.birthDuration){
+    const memory=e.memory,old={...stats},projects=[...this.narrative.projects];
+    this.alive=true;this.born=t;this.suitable=0;e.hasSettled=true;e.collapsed=false;
+    this.narrative=new PersistentStory.NarrativeEngine(this.narrativeSeed,this.number,t);
+    this.narrative.stats={knowledge:memory?Math.max(2,old.knowledge*benefits.inheritance):old.knowledge,resources:old.resources,cohesion:memory?Math.max(15,old.cohesion*.65):old.cohesion,shelter:old.shelter};
+    if(memory)this.narrative.projects=projects.filter(p=>p==='archive'||p==='observatory');
+    this.story={growth:0,stage:memory?Math.max(0,memory.stage-2):0,body:c.bodyState,lastEvent:t};e.phase=memory?'遗迹重建':'地表建设';
+    this.emit(t,`第${this.number}号文明建立。`+(h.reborn?'漫长恢复中出现的后来者，开始为这片天空命名。遗迹不等于他们已掌握前代知识。':memory?`第${memory.number}号文明的幸存者重新形成聚落，部分档案成为重建的起点。`:'第一批共同生活的复苏者开始记录星空。'),'birth',{eventId:h.reborn?'evolution_settlement':memory?'survivor_rebuild':'settlement'});h.reborn=false;
+   }return;
+  }
+  if(!sleeping&&!severity)this.story.growth+=years;this.story.body=c.bodyState;this.narrative.advance(this,t,sim);
+ }
+ recoverLife(c,t,years){
+  const h=this.history,r=h.recovery,e=this.eco;
+  if(h.biosphere<=0){if(r){h.recovery=null;this.emit(t,'连续高温耗尽了模型中的深层生命余量。此后仅记录无生命行星与恒星运动，不再安排文明重生。','death',{eventId:'sterile_world'});}e.phase='遗迹世界';return;}
+  if(!r){e.phase='遗迹世界';return;}
+  // No forced respawn date. Only accumulated livable conditions advance this
+  // highly compressed fictional evolutionary clock; new disasters erase work.
+  if(c.temperature>=-30&&c.temperature<=60)r.progress=Math.min(r.required,r.progress+years*h.biosphere/100);
+  else if(c.temperature<-100||c.temperature>200)r.progress=Math.max(0,r.progress-years*2);
+  const stage=r.progress>=r.required*.65?2:r.progress>=r.required*.2?1:0;
+  if(stage>r.stage){r.stage=stage;this.emit(t,stage===1?'遗迹之外，深层生命开始重新扩展。此前城市的兴亡仍沉默在岩层里。':'新的生态群落逐渐形成。生命恢复不等于文明已经诞生，漫长的演化仍在继续。','observation',{eventId:stage===1?'ecology_return':'complex_life_return'});}
+  e.phase='遗迹世界';
+  if(r.progress+1e-8>=r.required){
+   h.recovery=null;h.reborn=true;e.extinct=false;e.collapsed=false;e.health=55;e.damage=0;e.memory=null;e.phase='等待复苏';this.suitable=0;
+   this.narrative=new PersistentStory.NarrativeEngine(this.narrativeSeed,this.number,t);this.engineering=new PersistentEngineering.LateEngineering(this.narrativeSeed,t);this.story={growth:0,stage:0,body:c.bodyState,lastEvent:t};
+   this.emit(t,'生命恢复中出现了能够协作与休眠的新群体。它们尚未建立文明，也没有自动继承旧城市的技术。','observation',{eventId:'new_survivors'});
   }
  }
- snapshot(){return {observationVersion:2,narrativeSeed:this.narrativeSeed,eventSerial:this.eventSerial,narrative:this.narrative.snapshot(),rules:this.rules,planet:{p:[...this.p],v:[...this.v]},t:this.t,number:this.number,alive:this.alive,born:this.born,terminal:this.terminal,climate:this.climate,lastDeath:this.lastDeath,logs:this.logs,records:this.records,lifespan:this.alive?(this.t-this.born)*this.rules.yearsPerUnit:0,suitable:this.suitable,lastT:this.lastT,lastEra:this.lastEra,story:{...this.story},stageName:StoryAPI.STORY_NAMES[this.story.stage]||'复苏初期'};}
- static restore(data,sim,{recoverEscape=false}={}){
-  const finite=x=>Number.isFinite(x)&&Math.abs(x)<=1e12,text=x=>typeof x==='string'&&x.length<=500;
-  const record=r=>r&&Number.isSafeInteger(r.number)&&r.number>0&&[r.start,r.end,r.lifespan].every(finite)&&r.end>=r.start&&r.lifespan>=0&&text(r.cause);
-  if(!data||JSON.stringify(data.rules)!==JSON.stringify({...CIV_RULES,luminosity:[...CIV_RULES.luminosity]})||!Number.isSafeInteger(data.number)||data.number<1||![data.t,data.born,data.suitable,data.lastT].every(finite)||data.t<0||data.t>sim.t||data.born>data.t||data.suitable<0||data.suitable>CIV_RULES.birthDuration||data.lastT!==data.t||(!data.terminal&&data.t!==sim.t)||typeof data.alive!=='boolean'||typeof data.terminal!=='boolean'||!text(data.lastEra)||!Array.isArray(data.logs)||data.logs.length>120||data.logs.some(e=>!finite(e.t)||!finite(e.year)||!text(e.text)||!['observation','era','birth','death','terminal','civilization','astronomy'].includes(e.kind))||!Array.isArray(data.records)||data.records.length>100||data.records.some(r=>!record(r))||(data.lastDeath!==null&&!record(data.lastDeath))||!data.climate||!finite(data.climate.temperature)||!finite(data.climate.flux)||!text(data.climate.era)||!text(data.climate.bodyState)||!text(data.climate.cause)||typeof data.climate.terminal!=='boolean')throw Error('文明检查点不完整或规则版本不兼容。');
-  if(!data.planet||['p','v'].some(k=>!Array.isArray(data.planet[k])||data.planet[k].length!==3||data.planet[k].some(x=>!finite(x)||Math.abs(x)>1e6)))throw Error('行星检查点无效。');
-  const c=Object.create(Civilization.prototype);
-  for(const key of ['rules','t','number','alive','born','terminal','climate','lastDeath','logs','records','suitable','lastT','lastEra'])c[key]=structuredClone(data[key]);
-  if(data.story!==undefined){const s=data.story;if(!s||!finite(s.growth)||s.growth<0||!Number.isInteger(s.stage)||s.stage<0||s.stage>8||!['','浸泡','脱水'].includes(s.body)||!finite(s.lastEvent)||s.lastEvent<0||s.lastEvent>data.t)throw Error('文明叙事进度无效。');c.story={growth:s.growth,stage:s.stage,body:s.body,lastEvent:s.lastEvent};}
-  else c.story={growth:0,stage:0,body:data.climate.bodyState,lastEvent:data.t};
-  c.p=[...data.planet.p];c.v=[...data.planet.v];
-  c.eventSerial=Number.isSafeInteger(data.eventSerial)&&data.eventSerial>=0?data.eventSerial:0;c.outbox=[];
-  c.narrativeSeed=Number.isInteger(data.narrativeSeed)?data.narrativeSeed:StoryAPI.storyHash(JSON.stringify([sim.m,sim.p,data.born,data.number]));
-  c.narrative=data.narrative?StoryAPI.NarrativeEngine.restore(data.narrative,data.t):new StoryAPI.NarrativeEngine(c.narrativeSeed,c.number,data.t,c.story.stage);
-  if(data.narrative&&c.alive&&!c.terminal&&c.narrative.nextTick!==Math.floor((data.t+1e-10)/.05)+1)throw Error('文明随机时钟与检查点时间不一致。');
-  if(recoverEscape&&data.terminal&&data.climate.cause==='天体逃逸'&&data.observationVersion!==2){
-   if(Math.abs(sim.t-data.t)>sim.h*.1)throw Error('恢复逃逸误判需要对齐恒星与行星时间。');
-   const record=c.records.find(r=>r.cause==='天体逃逸'&&Math.abs(r.end-data.t)<1e-8);
-   if(record){c.number=record.number;c.born=record.start;c.alive=true;c.records=c.records.filter(r=>r!==record);c.lastDeath=c.records[0]||null;}
-   c.terminal=false;
-   for(const e of c.logs)if(['death','terminal'].includes(e.kind)&&e.text.includes('天体逃逸')&&Math.abs(e.t-data.t)<1e-8)e.superseded=true;
-   c.narrative=new StoryAPI.NarrativeEngine(c.narrativeSeed,c.number,data.t,c.story.stage);
-   const distances=[0,1,2].map(i=>Math.hypot(...c.p.map((x,k)=>x-sim.p[i*3+k]))),pairs=[[0,1],[0,2],[1,2]].map(([i,j])=>Math.hypot(...[0,1,2].map(k=>sim.p[i*3+k]-sim.p[j*3+k])));
-   c.climate=civilizationClimate(distances,pairs,c.rules);c.lastEra=c.climate.era;
-   c.emit(c.t,'记录更正：旧版把越过观测边界误记为文明毁灭。该记录已撤销判定，恒星与行星从此刻重新接续；此前历史保留。','observation',{eventId:'escape_correction'});
-  }
-  if(!data.narrative&&!c.terminal)c.emit(c.t,'文明纪事已接续新的随机事件规则。从当前时刻开始记录，过去的空白不作追补。','observation',{eventId:'narrative_upgrade'});
-  return c;
+ snapshot(){return {...super.snapshot(),rules:this.rules,historyPolicy:'observatory-history/v1',history:structuredClone(this.history)};}
+ static restore(data,sim){
+  const h=data?.history,r=h?.recovery,finite=x=>Number.isFinite(x)&&x>=0;
+  const rules=persistentRules(sim);
+  if(data?.historyPolicy!=='observatory-history/v1'||sim.historyPolicy!=='observatory-history/v1'||JSON.stringify(data.rules)!==JSON.stringify(rules)||h?.version!==1||!Number.isInteger(h.rng)||h.rng<0||h.rng>0xffffffff||!finite(h.biosphere)||h.biosphere>100||typeof h.reborn!=='boolean'||r!==null&&(!r||!finite(r.progress)||!finite(r.required)||r.required<20000||r.required>1000000||r.progress>r.required||!Number.isInteger(r.stage)||r.stage<0||r.stage>2||!finite(r.started)||r.started>data.t||!data.eco.extinct||data.terminal))throw Error('持续世界历史存档无效。');
+  if(Boolean(sim.retiredPlanet)!==data.terminal)throw Error('行星状态与世界历史不一致。');
+  const legacy={...data,rules:{...PersistentCivBase.ECO_RULES,luminosity:[...sim.luminosity]}};
+  const c=PersistentCivBase.ClimateCivilization.restore(legacy,sim);Object.setPrototypeOf(c,Civilization.prototype);c.rules=rules;c.history=structuredClone(h);return c;
  }
 }
-if(typeof module!=='undefined')module.exports={Civilization,civilizationClimate,CIV_RULES};
+if(typeof module!=='undefined')module.exports={Civilization,HISTORY_RULES};
