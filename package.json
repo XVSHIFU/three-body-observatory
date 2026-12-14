@@ -4,6 +4,9 @@
   "private": true,
   "description": "An interactive three-body simulation with evolving civilizations",
   "scripts": {
+    "test": "node scripts/model-test.cjs",
+    "test:browser": "node scripts/browser-test.cjs && node scripts/interaction-test.cjs",
+    "build:case": "node scripts/seed2.cjs",
     "build": "python build.py",
     "build:pages": "python build.py --pages",
     "start": "python -m http.server 8765 --bind 127.0.0.1"

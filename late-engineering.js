@@ -6,6 +6,7 @@ const LATE_PROJECTS=[
  {id:'orbit',name:'轨道科研平台',stage:7,knowledge:72,requires:'power',work:6500,cost:65,upkeep:7,benefit:'支持空间实验与远航验证；需持续补给'},
  {id:'voyage',name:'远航技术验证工程',stage:8,knowledge:85,requires:'orbit',work:9500,cost:80,upkeep:8,benefit:'持续验证闭环生存与航行技术，形成后续研究成果'}
 ];
+const engineeringFavored=typeof module!=='undefined'?require('./observations.js').preferredGroup:preferredGroup;
 class LateEngineering{
  constructor(seed,t){this.version=1;this.rng=(seed^0x73ad249f)>>>0;this.nextTick=Math.floor((t+1e-10)/.05)+1;this.job=null;this.facilities={};this.retry={};this.discoveries=0;this.nextReport=t*1000+5000;}
  random(){this.rng=(this.rng+0x6D2B79F5)>>>0;let n=this.rng;n=Math.imul(n^(n>>>15),n|1);n^=n+Math.imul(n^(n>>>7),n|61);return((n^(n>>>14))>>>0)/4294967296;}
@@ -32,7 +33,9 @@ class LateEngineering{
     }else if(Math.floor(job.progress/job.required*4)>job.milestone){job.milestone=Math.floor(job.progress/job.required*4);this.emit(c,at,`${p.name}完成约 ${job.milestone*25}% 的建造任务，剩余工作继续消耗材料与协作时间。`,p.id+'_progress');}
    }}else if(!sleep&&stats.resources>=45&&stats.cohesion>=25&&this.random()<.025){
     const choices=LATE_PROJECTS.filter(p=>!this.facilities[p.id]&&c.story.stage>=p.stage&&stats.knowledge>=p.knowledge&&year>=(this.retry[p.id]||0)&&(!p.requires||this.capacity(p.requires)>=.35));
-    if(choices.length){const p=choices[Math.floor(this.random()*choices.length)];this.job={id:p.id,progress:0,required:p.work*(.85+.3*this.random()),milestone:0,blocked:''};stats.resources-=5;this.emit(c,at,`${p.name}获准开工。预算分期投入，工程可能延期或失败；建成后也必须持续维护。`,p.id+'_start');}
+    if(choices.length){const preferred=c.schools?choices.filter(x=>engineeringFavored(c.preference,x.id)):[];
+    const pool=preferred.length?preferred:choices;
+    const p=pool[Math.floor(this.random()*pool.length)];this.job={id:p.id,progress:0,required:p.work*(.85+.3*this.random()),milestone:0,blocked:''};stats.resources-=5;this.emit(c,at,`${p.name}获准开工。${preferred.length?c.preference+"倾向使这项工程获得优先权。":""}预算分期投入，工程可能延期或失败；建成后也必须持续维护。`,p.id+'_start');}
    }
    if(year>=this.nextReport){this.nextReport=year+4000+Math.floor(this.random()*6000);const choices=LATE_PROJECTS.filter(p=>this.capacity(p.id)>=.35);
     if(choices.length&&!sleep&&stats.resources>=10){const p=choices[Math.floor(this.random()*choices.length)];stats.resources-=2;this.discoveries++;stats.knowledge=Math.min(100,stats.knowledge+1);

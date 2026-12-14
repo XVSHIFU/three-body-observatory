@@ -11,7 +11,7 @@ class StoryState {
   this.story={growth:0,stage:0,body:'',lastEvent:sim.t};
   this.emit(sim.t,'开始观测三体世界。等待适宜环境中的文明苏醒。','observation');this.observe(sim);
  }
- emit(t,text,kind,meta={}){const entry={t,year:t*this.rules.yearsPerUnit,text,kind,id:++this.eventSerial,...meta};this.logs.unshift(entry);this.logs.length=Math.min(this.logs.length,120);this.outbox.push(entry);}
+ emit(t,text,kind,meta={}){const entry={t,year:t*this.rules.yearsPerUnit,text,kind,civilizationNo:this.number,id:++this.eventSerial,...meta};this.logs.unshift(entry);this.logs.length=Math.min(this.logs.length,120);this.outbox.push(entry);}
  drainEvents(){const events=this.outbox;this.outbox=[];return events;}
  observe(){}
  snapshot(){return {observationVersion:2,narrativeSeed:this.narrativeSeed,eventSerial:this.eventSerial,narrative:this.narrative.snapshot(),rules:this.rules,planet:{p:[...this.p],v:[...this.v]},t:this.t,number:this.number,alive:this.alive,born:this.born,terminal:this.terminal,climate:this.climate,lastDeath:this.lastDeath,logs:this.logs,records:this.records,lifespan:this.alive?(this.t-this.born)*this.rules.yearsPerUnit:0,suitable:this.suitable,lastT:this.lastT,lastEra:this.lastEra,story:{...this.story},stageName:StoryAPI.STORY_NAMES[this.story.stage]||'复苏初期'};}

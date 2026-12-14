@@ -1,6 +1,7 @@
 const StoryCatalog=typeof module!=='undefined'?require('./narrative-events.js').NARRATIVE_EVENTS:NARRATIVE_EVENTS;
 const STORY_NAMES=['复苏初期','聚落时代','城邦时代','观星时代','传承时代','工艺时代','研究时代','探空时代','远望时代'];
 const storyHash=text=>{let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+const storyFavored=typeof module!=='undefined'?require('./observations.js').preferredGroup:preferredGroup;
 class NarrativeEngine{
  constructor(seed,number,t,stage=0){
   this.seed=seed>>>0;this.rng=storyHash(`${seed}/${number}/story-v1`);this.nextTick=Math.floor((t+1e-10)/.05)+1;
@@ -24,13 +25,14 @@ class NarrativeEngine{
   if(e.follow&&this.stats.resources<18||e.id==='shelter_neglect'&&this.stats.shelter<35||e.id==='shelter_restore'&&this.stats.shelter>70)return false;
   return true;
  }
- execute(e,c,t){
+ execute(e,c,t,weighted=false){
   const year=t*1000,result=e.outcomes?this.pick(e.outcomes,o=>o.weight*(o.addProject?.45+(this.stats.knowledge+this.stats.resources+this.stats.cohesion)/250:1)):e,texts=result.texts;
   const choices=texts.map((text,index)=>({text,index})).filter(v=>texts.length===1||v.index!==this.variants[e.id]);
   const selected=this.pick(choices);this.variants[e.id]=selected.index;
   this.effects(result.effects);if(result.addProject&&!this.projects.includes(result.addProject))this.projects.push(result.addProject);
   this.last[e.id]=year;this.recent.push(e.group);if(this.recent.length>5)this.recent.shift();
-  c.emit(t,`第${c.number}号文明：${selected.text}`,'civilization',{eventId:e.id,outcome:e.outcomes?e.outcomes.indexOf(result):0});
+  const priority=weighted&&c.schools&&storyFavored(c.preference,e.group);
+  c.emit(t,`第${c.number}号文明：${selected.text}`+(priority?'（'+c.preference+'倾向令这类事件的选择权重提高至 2.2 倍。）':''),'civilization',{eventId:e.id,outcome:e.outcomes?e.outcomes.indexOf(result):0});
   if(e.follow)this.jobs.push({id:e.follow,group:e.group,due:this.nextTick+4+Math.floor(this.random()*29)});
  }
  astronomy(c,sim,t){
@@ -67,7 +69,7 @@ class NarrativeEngine{
    if(!asleep&&stage>1&&this.stats.knowledge<knowledge[stage-1]-12&&this.stats.cohesion<25&&this.random()<.018){c.story.stage--;c.emit(at,`部分工艺与协作体系失去支撑，第${c.number}号文明的发展退回${STORY_NAMES[c.story.stage]}。旧档案仍可能为后来者留下机会。`,'civilization',{eventId:'regression'});continue;}
    const chance=asleep?.012:stage>=4?.027:.047;if(this.random()>chance)continue;
    const candidates=StoryCatalog.filter(e=>this.eligible(e,c,year));
-   if(candidates.length)this.execute(this.pick(candidates,e=>e.weight*(this.recent.includes(e.group)?.28:1)),c,at);
+   if(candidates.length)this.execute(this.pick(candidates,e=>e.weight*(c.schools&&storyFavored(c.preference,e.group)?2.2:1)*(this.recent.includes(e.group)?.28:1)),c,at,true);
   }
  }
  snapshot(){return {version:1,seed:this.seed,rng:this.rng,nextTick:this.nextTick,stats:{...this.stats},projects:[...this.projects],jobs:this.jobs.map(j=>({...j})),last:{...this.last},variants:{...this.variants},recent:[...this.recent],flags:{...this.flags},host:this.host,awayTicks:this.awayTicks,away:this.away};}

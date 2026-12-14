@@ -1,7 +1,7 @@
 let sim,twin=null,civilization=null,trailEvery=50,tick=0;
 const simulationType=()=>Simulation;
 const civilizationType=()=>Civilization;
-function packet(type,samples=[]){return {type,newEvents:civilization.drainEvents(),state:{...sim.snapshot(),civilization:civilization.snapshot()},compare:twin?.snapshot(),samples,checkpoint:{format:'observatory-checkpoint/v1',physics:sim.checkpoint(),civilization:civilization.snapshot(),twin:twin?.checkpoint()||null,tick}};}
+function packet(type,samples=[],frames=[]){return {type,frames,newEvents:civilization.drainEvents(),state:{...sim.snapshot(),civilization:civilization.snapshot()},compare:twin?.snapshot(),samples,checkpoint:{format:'observatory-checkpoint/v1',physics:sim.checkpoint(),civilization:civilization.snapshot(),twin:twin?.checkpoint()||null,tick}};}
 onmessage=async({data:d})=>{
  try{
   if(d.type==='init'){
@@ -15,16 +15,18 @@ onmessage=async({data:d})=>{
     civilization=new (civilizationType(d.scene))(sim,d.scene,d.center!==false);twin=null;
     if(d.compare){const other=structuredClone(d.scene);if(d.compare==='perturb')other.p[0]+=1e-5;twin=new Type(other,d.compare==='half'?sim.h/2:sim.h,d.center!==false);}
    }
-   trailEvery=Math.max(1,Math.round(.004/sim.h));postMessage({...packet('ready'),recoveryNotice});
+   trailEvery=Math.max(1,Math.round(.004/sim.h));postMessage({...packet('ready',[],[observeFrame(sim,civilization)]),recoveryNotice});
   }
   if(d.type==='advance'&&sim){
-   const samples=[],count=Math.min(3000,Math.max(0,Math.floor(d.steps)));
+   const samples=[],frames=[],count=Math.min(3000,Math.max(0,Math.floor(d.steps)));
    for(let n=0;n<count;n++){
-    const oldStars=sim.p,wasTerminal=civilization.terminal;if(!sim.step()){if(sim.model==='observatory-physics/v1')civilization.observe(sim);break;}civilization.advance(oldStars,sim);
+    const oldStars=sim.p,wasTerminal=civilization.terminal,before=civilization.eventSerial;if(!sim.step()){if(sim.model==='observatory-physics/v1')civilization.observe(sim);frames.push(observeFrame(sim,civilization));break;}civilization.advance(oldStars,sim);
     if(twin)for(let q=0;q<Math.round(sim.h/twin.h);q++)if(!twin.step())break;
-    if(++tick%trailEvery===0||(!wasTerminal&&civilization.terminal))samples.push({p:[...sim.p],planet:!wasTerminal?[...civilization.p]:null,t:sim.t});
+    ++tick;
+    if(tick%Math.max(1,Math.round(.01/sim.h))===0||before!==civilization.eventSerial)frames.push(observeFrame(sim,civilization));
+    if(tick%trailEvery===0||(!wasTerminal&&civilization.terminal))samples.push({p:[...sim.p],planet:!wasTerminal?[...civilization.p]:null,t:sim.t});
    }
-   postMessage(packet('state',samples));
+   postMessage(packet('state',samples,frames));
   }
  }catch(e){postMessage({type:'error',message:e.message});}
 };

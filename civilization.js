@@ -10,10 +10,12 @@ const HISTORY_RULES=Object.freeze({...PersistentCivBase.ECO_RULES,high:120,heatC
 // These are authored survival parameters, not temperatures stated by the novel.
 const NARRATIVE_HISTORY_RULES=Object.freeze({...HISTORY_RULES,low:-180,dormancyConsumption:.0002});
 const persistentRules=sim=>({...NARRATIVE_HISTORY_RULES,luminosity:[...sim.luminosity]});
+const CivilHistory=typeof module!=='undefined'?require('./observations.js'):{Almanac,civilizationPreference};
 class Civilization extends PersistentCivBase.ClimateCivilization {
  constructor(sim,source,center=true){
   super(sim,source,center);
   this.rules=persistentRules(sim);
+   this.schools=source.schools===true;this.almanac=new CivilHistory.Almanac();
   this.history={version:1,rng:PersistentStory.storyHash(`${this.narrativeSeed}/world-history-v4`),biosphere:100,recovery:null,reborn:false};
   this.logs=[];this.outbox=[];this.eventSerial=0;this.lastEra='';
   this.emit(sim.t,'同一片天空下，文明将经历各自的兴亡。脱水是等待，不是终结；新的文明只能从幸存者或漫长的生命恢复中出现。','observation',{eventId:'persistent_world'});this.observe(sim);
@@ -25,6 +27,10 @@ class Civilization extends PersistentCivBase.ClimateCivilization {
    if(sim.event?.type==='stellar-contact'&&this.eco.phase!=='模型边界'){this.eco.phase='模型边界';this.emit(sim.t,'恒星进入物理接触区间，后续合并与流体过程超出模型，演算暂停。没有将接触记作三颗恒星全部毁灭。','observation',{eventId:'stellar_model_boundary'});}return;
   }
   super.observe(sim);
+  if(this.almanac&&this.history){
+    if(this.schools)this.preference=CivilHistory.civilizationPreference(this.narrativeSeed,this.number);
+    this.almanac.tick(this);
+  }
  }
  updateLife(c,t,dt,sim=null){
   if(!this.history){this.climate=c;return;}
@@ -98,14 +104,15 @@ class Civilization extends PersistentCivBase.ClimateCivilization {
    this.emit(t,'生命恢复中出现了能够协作与休眠的新群体。它们尚未建立文明，也没有自动继承旧城市的技术。','observation',{eventId:'new_survivors'});
   }
  }
- snapshot(){return {...super.snapshot(),rules:this.rules,historyPolicy:'observatory-history/v1',history:structuredClone(this.history)};}
+ snapshot(){return {...super.snapshot(),rules:this.rules,historyPolicy:'observatory-history/v1',history:structuredClone(this.history),schools:this.schools,almanac:structuredClone(this.almanac)};}
  static restore(data,sim){
   const h=data?.history,r=h?.recovery,finite=x=>Number.isFinite(x)&&x>=0;
   const rules=persistentRules(sim);
   if(data?.historyPolicy!=='observatory-history/v1'||sim.historyPolicy!=='observatory-history/v1'||JSON.stringify(data.rules)!==JSON.stringify(rules)||h?.version!==1||!Number.isInteger(h.rng)||h.rng<0||h.rng>0xffffffff||!finite(h.biosphere)||h.biosphere>100||typeof h.reborn!=='boolean'||r!==null&&(!r||!finite(r.progress)||!finite(r.required)||r.required<20000||r.required>1000000||r.progress>r.required||!Number.isInteger(r.stage)||r.stage<0||r.stage>2||!finite(r.started)||r.started>data.t||!data.eco.extinct||data.terminal))throw Error('持续世界历史存档无效。');
   if(Boolean(sim.retiredPlanet)!==data.terminal)throw Error('行星状态与世界历史不一致。');
   const legacy={...data,rules:{...PersistentCivBase.ECO_RULES,luminosity:[...sim.luminosity]}};
-  const c=PersistentCivBase.ClimateCivilization.restore(legacy,sim);Object.setPrototypeOf(c,Civilization.prototype);c.rules=rules;c.history=structuredClone(h);return c;
+  const c=PersistentCivBase.ClimateCivilization.restore(legacy,sim);Object.setPrototypeOf(c,Civilization.prototype);c.rules=rules;c.history=structuredClone(h);c.schools=data.schools===true;
+  c.almanac=CivilHistory.Almanac.restore(data.almanac);if(c.schools)c.preference=CivilHistory.civilizationPreference(c.narrativeSeed,c.number);return c;
  }
 }
 if(typeof module!=='undefined')module.exports={Civilization,HISTORY_RULES};

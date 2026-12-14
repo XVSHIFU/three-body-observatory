@@ -14,7 +14,7 @@ function sphereSurface(key,size,lights,phase,temperature=15){
   let base,light=[.24,.30,.38];
   if(sun){
    const granule=.90+.06*Math.sin(lon*87+Math.sin(lat*113))*Math.cos(lat*119)+.04*Math.sin(lon*153+lat*107),limb=.42+.58*nz**.45;
-   base=key==='sun2'?[194,217,255]:key==='sun1'?[255,177,106]:[255,223,168];light=[limb*granule,limb*granule,limb*granule];
+   base=key==='sun0'?[207,231,255]:key==='sun1'?[255,223,168]:[255,134,77];light=[limb*granule,limb*granule,limb*granule];
   }else{
    const frost=Math.max(0,Math.min(1,(-8-temperature)/92)),dry=Math.max(0,Math.min(1,(temperature-45)/115));
    const mineral=Math.max(0,Math.min(1,(terrain+1.3)/2.6)),ridge=Math.abs(Math.sin(lon*11+Math.sin(lat*9)+lat*6));
@@ -23,7 +23,7 @@ function sphereSurface(key,size,lights,phase,temperature=15){
    base=base.map((v,k)=>v*(1-frost)+[164,178,179][k]*frost);
    const vapor=temperature>35&&temperature<220,cloud=Math.sin(lon*9+lat*13+Math.sin(lat*8))+.5*Math.cos(lon*17-lat*15)>1.3;
    if(cloud&&temperature>-150&&temperature<600)base=base.map(v=>v*(vapor?.6:.86)+(vapor?70:22));
-   lights.forEach((l,j)=>{const diffuse=Math.max(0,nx*l[0]+ny*l[1]+nz*l[2])*l[3],tint=[[1,.87,.7],[1,.66,.4],[.64,.79,1]][j];for(let k=0;k<3;k++)light[k]+=diffuse*tint[k];});
+   lights.forEach((l,j)=>{const diffuse=Math.max(0,nx*l[0]+ny*l[1]+nz*l[2])*l[3],tint=[[.76,.90,1],[1,.87,.68],[1,.58,.34]][j];for(let k=0;k<3;k++)light[k]+=diffuse*tint[k];});
   }
   for(let k=0;k<3;k++)img.data[i+k]=Math.min(255,base[k]*light[k]+(!sun?(1-nz)**4*[15,21,24][k]:0));
   img.data[i+3]=Math.round(Math.min(1,(1-Math.sqrt(r2))*size/2)*255);

@@ -34,3 +34,5 @@
 **/node_modules/
 
 !/LICENSE
+
+!/assets/seed2.json

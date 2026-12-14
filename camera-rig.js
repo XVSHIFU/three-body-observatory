@@ -12,17 +12,17 @@ function cameraFrame(points,basis,width,height,{minimum=4.8,maximum=12,verticalS
  const dot=(a,b)=>a.reduce((s,x,k)=>s+x*b[k],0),center=[0,1,2].map(k=>points.reduce((s,p)=>s+p[k],0)/points.length);
  const f=Math.min(width,height)*1.22;
  let distance=minimum;
- for(const p of points){const q=p.map((x,k)=>x-center[k]),z=dot(q,basis.back);distance=Math.max(distance,z+Math.abs(dot(q,basis.right))*f/(width*.31),z+Math.abs(dot(q,basis.up))*f/(height*verticalSpan));}
+ for(const p of points){const q=p.map((x,k)=>x-center[k]),z=dot(q,basis.back);distance=Math.max(distance,z+Math.abs(dot(q,basis.right))*f/(width*(width<860?.356:.276)),z+Math.abs(dot(q,basis.up))*f/(height*verticalSpan));}
  distance=Math.min(maximum,distance*1.12);
  return {distance,target:center.map((x,k)=>x-basis.up[k]*height*verticalOffset*distance/f)};
 }
 function observationFrame(primary,others,radius,basis,width,height){
- const base=distanceForDiameter(radius,.085),f=Math.min(width,height)*1.22;
+ const base=distanceForDiameter(radius,width<860?.49:.55),f=Math.min(width,height)*1.22;
  const near=[...others].sort((a,b)=>Math.hypot(...a.map((x,k)=>x-primary[k]))-Math.hypot(...b.map((x,k)=>x-primary[k])))[0];
  // Preserve a nearby secondary body when possible; never zoom out without a bound.
  const separation=near?Math.hypot(...near.map((x,k)=>x-primary[k])):0;
- const distance=Math.max(base,Math.min(base*1.3,separation*1.2));
- const offset=near&&separation<base?near.map((x,k)=>(x-primary[k])*.10):[0,0,0];
- return {distance,target:primary.map((x,k)=>x+offset[k]-basis.right[k]*width*.055*distance/f-basis.up[k]*height*.075*distance/f)};
+ const distance=Math.max(base,Math.min(base*1.24,separation*1.2));
+ const offset=[0,0,0];
+ return {distance,target:primary.map((x,k)=>x+offset[k]-basis.right[k]*width*(width<860?0:.052)*distance/f-basis.up[k]*height*(width<860?-.025:.035)*distance/f)};
 }
 if(typeof module!=='undefined')module.exports={distanceForDiameter,cameraDamp,cameraDampDistance,cameraFrame,observationFrame,cursorZoomShift};
