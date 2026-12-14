@@ -114,10 +114,16 @@ const peaks=researchStats(slice,base.luminosity);
 assert.equal(peaks.dominant,1);assert.equal(peaks.light.t,7.626);
 assert.equal(peaks.gap.toFixed(1),'12.8');
 assert.equal((peaks.sources[1]*100).toFixed(1),'99.5');
-const triple=readFrame(peak,base,log);
+const terrain=require('../topography');
+const basin=terrain.get(2),sampleBasin=b=>[b.height(0,0),b.height(530,-262),b.height(2360,1070),b.horizon(.6)];
+assert.notDeepEqual(sampleBasin(basin),sampleBasin(terrain.get(8)));
+assert.deepEqual(sampleBasin(basin),sampleBasin(terrain.get(2)));
+assert.ok(Math.abs(basin.horizon(-Math.PI)-basin.horizon(Math.PI))<1e-7);
+const triple={...readFrame(peak,base,log),seed:2};
 assert.equal(stationState(triple,28).direct.length,3);
 assert.ok(stationState(triple,28,Math.PI).direct.length<3);
 for(const sun of stationState(triple,28).direct){
+ assert.equal(sun.mask,basin.horizon(sun.az));
  const az=.73,[x,y]=stationShadow(sun,40,az);
  assert.ok(x*Math.sin(sun.az-az)-y/.28*Math.cos(sun.az-az)<0);
  assert.ok(Math.abs(Math.hypot(x,y/.28)-40/Math.tan(sun.alt))<1e-7);

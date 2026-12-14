@@ -11,7 +11,7 @@ function stationList(s){
 function pointAtSite(id,manual=true){
  const {targets}=stationList(review?.view||state),where=targets.find(x=>x.id===id);
  if(manual)userCamera();
- stationAz=where?where.az+.51:0;stationZoom=where?1.72:1;stationTilt=where?-.25:0;
+ stationAz=where?where.az+.18:1.13;stationZoom=where?1.48:1;stationTilt=where?-.166:0;
  $('destination').value=where?id:'';stationReadings(review?.view||state);canvasDirty=true;
 }
 function stationReadings(s){
@@ -57,12 +57,24 @@ function dissolve(){
  const anim=fade.animate([{opacity:1},{opacity:0}],{duration:720,easing:'ease-in-out'});
  anim.onfinish=()=>{fade.hidden=true;fade.width=fade.height=1;};
 }
+// Follow the angular separation across the ±π seam when β passes overhead.
+// Both the chapter button and the film use the very same sky and station.
+function frameSuns(s){
+ const [alpha,beta,gamma]=skyAt(s,siteLatitude,siteLongitude);
+ const anchor=gamma.alt>0?gamma:alpha;
+ const separation=wrapBearing(beta.az-anchor.az);
+ const fade=Math.max(0,Math.min(1,(beta.alt+.41)/.48));
+ const portrait=w<=860&&h>w;
+ stationAz=anchor.az+separation*(portrait?.53:h<=510?.682:.612)*fade;
+ stationTilt=Math.max(.095,Math.min(1,beta.alt-.667));
+ $('destination').value='';
+}
 function autoShot(id,label,follow=''){
- if(station!==(id==='land'))dissolve();
+ if(station!==(id==='land')||station&&follow!==filmFollow)dissolve();
  if(id==='land'){
   toggleStation(true);stationZoom=1;stationTilt=0;
   if(follow.startsWith('city'))pointAtSite(follow,false);
-  else if(follow==='sky'){stationAz=-1.1;stationTilt=.16;$('destination').value='';}
+  else if(follow==='sky')frameSuns(review?.view||state);
  }else if(station||cameraMode!==id)focusOn(id);
  filmFollow=follow;filmShot=label;lastCut=performance.now();
 }
@@ -84,6 +96,7 @@ function updateFilm(now){
   const t=review.t;
   const shot=t<7.30?['orbit','三颗恒星的轨道']:t<7.51?['planet','脱水与避难']:t<7.58?['1','巨日凌空 · 恒星 β']:t<7.73?['land','三日同天 · 地表升温','sky']:t<7.7886?['planet','天象消退 · 高温持续']:t<9.6518?['land','第 1 号文明旧址','city1']:['land','幸存者重建','city2'];
   if(shot[1]!==filmShot)autoShot(...shot);
+  else if(filmFollow==='sky')frameSuns(review.view);
  }
  $('filmCue').hidden=!manual&&!filmShot;$('resumeFilm').hidden=!manual;
  setText('filmText',manual?'手动控制中':filmShot);
@@ -163,10 +176,10 @@ function bindResearch(){
    jumpReview(target?.t??(step<0?lo:hi));
   };
  }
- for(const [id,t,site] of [['skyView',7.6388,''],['oldTown',7.7886,'city1'],['newTown',9.6518,'city2']]){
+ for(const [id,t,site] of heatChapters){
   $(id).onclick=()=>{
    jumpReview(t);userCamera();toggleStation(true);pointAtSite(site,false);
-   if(!site){stationAz=-1.07;stationTilt=.15;}
+   if(!site)frameSuns(review.view);
   };
  }
  const plot=$('plot');
@@ -223,6 +236,11 @@ function plotHistory(){
   g.beginPath();g.arc(dx(peak.t),y(peak),6,0,2*Math.PI);g.fill();
  }
  g.fillStyle='#f9f4dd';g.fillRect(dx(at.t)-1,0,2,H);
+ for(const [id,color,y,peak] of [['peakLight','#f7bf7f',yL,stats.light],['peakTemp','#79e5eb',yT,stats.temp]]){
+  if(peak.t===at.t)$(id).setAttribute('aria-current','step');else $(id).removeAttribute('aria-current');
+  g.strokeStyle='#071322';g.lineWidth=3;g.fillStyle=color;
+  g.beginPath();g.arc(dx(at.t),y(at),8,0,2*Math.PI);g.fill();g.stroke();
+ }
  const v=fluxShares(at.planetDistances,lum);
  v.forEach((n,i)=>{const bar=$('bands').children[i];bar.style.width=100*n+'%';bar.style.background='rgb('+colors[i]+')';});
  plot.setAttribute('aria-valuemin',lo*1000);plot.setAttribute('aria-valuemax',hi*1000);plot.setAttribute('aria-valuenow',at.t*1000);

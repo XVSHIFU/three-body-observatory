@@ -8,6 +8,7 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   const context=await b.newContext({offline:true,viewport:{width:1440,height:900},reducedMotion:'reduce',timezoneId:'Asia/Shanghai'});
   const p=await context.newPage(),errors=[];
   p.on('pageerror',e=>{errors.push(e.message);console.log(e.message.slice(0,160))});
+  if(!process.env.NOGL)p.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,280));});
   p.setDefaultTimeout(18000);
   const paint=()=>p.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(ok)))));
   const shot=async id=>{await paint();if(process.env.SHOTS)await p.screenshot({path:path.join(process.env.SHOTS,id+'.png')});console.log(id,await p.innerText('#yearNumber'));};
@@ -42,6 +43,19 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   }
   await click('#caseStudy');await click('#skyView');await at(7.6388);
   assert.equal(await p.locator('#sunList button:enabled').count(),3);await shot('triple');
+  assert.equal(await p.getAttribute('#skyView','aria-current'),'step');
+  if(!process.env.NOGL){
+   const test=await p.evaluate(()=>{
+    if(!terrainView||terrainFailed)return null;
+    const {u,basin,target}=terrainView;
+    const power=u.contribution.value;
+    return {triangles:basin.geometry.index.count/3,depth:target.depthTexture.isDepthTexture,
+      visible:u.skySun.value.every(s=>s.z>0&&s.x>0&&s.x<1&&s.y>0&&s.y<1),
+      fraction:power[1]/power.reduce((a,b)=>a+b,0),warm:u.heat.value};
+   });
+   assert.ok(test&&test.triangles>50000&&test.depth&&test.visible,JSON.stringify(test));
+   assert.equal((test.fraction*100).toFixed(1),'99.5');assert.equal(test.warm,1);
+  }
   await click('#reviewScience');assert.match(await p.innerText('#researchDetails'),/12.8/);
   await click('#peakLight');await at(7.626);
   await click('#peakTemp');await at(7.6388);await shot('peaks');
@@ -51,10 +65,15 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   assert.equal(await p.locator('#destination option').count(),3);
   await p.selectOption('#destination','city1');assert.match(await p.innerText('#siteRecord'),/遗迹/);
   await click('#backLive');await click('#archiveNow');await click('#playWinter');
+  let sameCity;
   for(const [id,time,phase] of [['dormant',4.6132,'休眠守望'],['awaken',32.3846,'地表建设'],['sleepAgain',32.8972,'休眠守望']]){
    await click('#'+id);await at(time);assert.match(await p.innerText('#reviewText'),new RegExp(phase));
    assert.equal(await p.evaluate(()=>review.view.civilization.number),1);
    assert.equal(await p.evaluate(()=>settlementLight(review.view.civilization)>0),id==='awaken');await shot(id);
+   if(!process.env.NOGL){
+    const site=await p.evaluate(()=>[terrainFailed,terrainView.town.geometry.uuid,terrainView.u.lit.value>0]);
+    sameCity??=site[1];assert.deepEqual(site,[false,sameCity,id==='awaken']);
+   }
   }
   await p.evaluate(()=>jumpReview(winterFrames.reduce((a,b)=>a.temperature<b.temperature?a:b).t));await shot('cold');
   await click('#backLive');assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
@@ -70,6 +89,17 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
    await p.setViewportSize({width,height});
    if(width>height){await click('#archiveNow');await click('#playCase');}else await click('#caseStudy');
    await click('#skyView');await shot('triple'+width);
+   if(!process.env.NOGL){
+    const blocked=await p.evaluate(()=>{
+     const sun=terrainView.u.skySun.value[1],x=sun.x*innerWidth,y=(1-sun.y)*innerHeight,r=sun.z*innerHeight;
+     const controls=document.querySelectorAll('#stationView button,#stationView select');
+     return [...controls].filter(el=>{
+      const b=el.getBoundingClientRect();
+      return Math.hypot(Math.max(0,b.left-x,x-b.right),Math.max(0,b.top-y,y-b.bottom))<r;
+     }).map(el=>el.textContent);
+    });
+    assert.deepEqual(blocked,[],'Giant sun overlaps a control at '+width);
+   }
    if(width<height){await click('#orbitNow');await shot('orbit'+width);}
    await click('#newTown');await click('#backLive');await click('#archiveNow');
    await p.waitForFunction(()=>document.querySelector('#allEvents li'));

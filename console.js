@@ -1,6 +1,6 @@
 // Observation UI. Live state, replay records and twin workers have separate lifetimes.
 let review=null,dual=null,liveFrames=[],archiveEvents=[],cameraTracking=null,deferredAction=null;
-let mode='quiet',station=false,stationAz=0,stationTilt=0,stationZoom=1,siteLatitude=28;
+let mode='quiet',station=false,stationAz=1.13,stationTilt=0,stationZoom=1,siteLatitude=28;
 let slowUntil=0,manualUntil=0,lastCut=0,unreadBase=0,railStamp='',returnTo=null;
 const specimenFrames=specimen.frames.map(row=>Object.fromEntries(specimen.keys.map((k,i)=>[k,row[i]])));
 const winterFrames=winter.frames.map(row=>Object.fromEntries(winter.keys.map((k,i)=>[k,row[i]])));
@@ -274,6 +274,7 @@ function startReview(demo=false,eventTime=null,manual=false){
   if(sleep){toggleStation(true);pointAtSite('city1',false);}
   if(!demo&&mode==='science'&&manual)toggleChart(true);
   renderReview();
+  $('pause').focus({preventScroll:true});
   if(!demo)chronicleEvents().then(arr=>{if(review?.frames===frames){review.events=arr;review.at=null;review.lastLog=null;seekReview(review.t);}});
  });
 }
@@ -306,6 +307,13 @@ function renderReview(){
  if(r.lastLog!==r.frames[r.at].serial){fillEvents($('recentEvents'),compactEvents(c.logs));r.lastLog=r.frames[r.at].serial;}
  if(r.chart)plotHistory();
  setText('reviewTitle',r.demo===8?'长眠与复苏 · 种子 8':r.demo?'巨日凌空 · 种子 2':'历史回放 · '+yearsLabel(s.t)+' 年');
+ if(r.demo){
+  for(const [id,t] of r.demo===8?sleepChapters:heatChapters){
+   const active=Math.abs(s.t-t)<1e-7;
+   $(id).toggleAttribute('data-current',active);
+   if(active)$(id).setAttribute('aria-current','step');else $(id).removeAttribute('aria-current');
+  }
+ }
  const share=fluxShares(k.planetDistances,c.rules.luminosity),max=Math.max(...share);
  const note=c.terminal?'行星历史已封存':c.eco.extinct?'群体已消亡':c.eco.collapsed?'协作体系瓦解，幸存者留在地下':c.eco.phase==='地下避难'&&!k.sky?'天象变化后，地表仍在承受高温或严寒':c.status;
  setText('reviewText',(r.demo===8?c.eco.phase+' · 储备 '+c.narrative.stats.resources.toFixed(2):note)+'\n恒星 '+names[share.indexOf(max)]+' 提供 '+(max*100).toFixed(1)+'% 的辐射  ·  生存余量 '+c.eco.health.toFixed(1));
@@ -331,7 +339,9 @@ function endReview(){
  railStamp=lastEventKey='';lastCut=performance.now();playbackUI();
 }
 $('playWinter').onclick=()=>startReview(8);
-for(const [id,t] of [['dormant',4.6132],['awaken',32.3846],['sleepAgain',32.8972]]){
+const sleepChapters=[['dormant',4.6132],['awaken',32.3846],['sleepAgain',32.8972]];
+const heatChapters=[['skyView',7.6388,''],['oldTown',7.7886,'city1'],['newTown',9.6518,'city2']];
+for(const [id,t] of sleepChapters){
  $(id).onclick=()=>{jumpReview(t);userCamera();toggleStation(true);pointAtSite('city1',false);};
 }
 $('caseStudy').onclick=$('playCase').onclick=()=>startReview(true);
@@ -389,27 +399,49 @@ function startTwin(){
   }catch(e){stopTwin();notify(e.message,true);}finally{URL.revokeObjectURL(url);}
  });
 }
+function drawTwinBodies(g,bodies,W,H){
+ for(const b of bodies){
+  const {x,y,r,j,col}=b;
+  if(j<3)paintCorona(g,b,r,j,1);
+  const fill=g.createRadialGradient(x-.3*r,y-.38*r,.12*r,x,y,r);
+  fill.addColorStop(0,j===3?'#ddf6ff':'#fff7dc');
+  fill.addColorStop(.7,'rgb('+col+')');
+  fill.addColorStop(1,j===3?'#124266':'rgba('+col+',.72)');
+  g.fillStyle=fill;g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.fill();
+ }
+ // Place labels after all discs, avoiding both text and neighbouring suns.
+ g.font='20px sans-serif';g.textBaseline='middle';
+ const used=bodies.map(b=>[b.x-b.r,b.y-b.r,b.x+b.r,b.y+b.r]);
+ for(const {j,col,x,y,r} of bodies){
+  const label=j===3?'三体星':names[j],width=g.measureText(label).width;
+  for(const [a,b] of [[1,0],[-1,0],[0,-1],[0,1],[1,-1],[-1,1],[1,1],[-1,-1]]){
+   const u=x+a*(r+10+width*.5)-width*.5,v=y+b*(r+15);
+   if(u<3||u+width>W-3||v<12||v>H-12)continue;
+   if(used.some(([l,t,m,n])=>l<u+width+5&&m>u-5&&t<v+13&&n>v-13))continue;
+   g.fillStyle='rgb('+col+')';g.fillText(label,u,v);used.push([u,v-11,u+width,v+11]);break;
+  }
+ }
+}
 function stepTwin(now,elapsed){
  const d=dual;if(d.nodes.length!==2||d.nodes.some(n=>n.busy||!n.data))return;
  if(now-d.lastFrame<1000/Math.min(30,fps))return;
  const dt=d.lastFrame?Math.min(.1,(now-d.lastFrame)/1000):elapsed;d.lastFrame=now;
- const [a,b]=d.nodes.map(n=>n.data),extent=Math.max(2,...[...a.p,...b.p,...a.planet.p,...b.planet.p].map(Math.abs));
+ const [a,b]=d.nodes.map(n=>n.data),extent=Math.max(.01,...[a,b].flatMap(s=>[...Array.from({length:3},(_,j)=>Math.hypot(...s.p.slice(j*3,j*3+3))),s.civilization.terminal?0:Math.hypot(...s.planet.p)]));
  const sn=Math.sin(d.angle),cs=Math.cos(d.angle),sp=Math.sin(d.pitch),cp=Math.cos(d.pitch);
  d.nodes.forEach((node,i)=>{
    const s=node.data,c=s.civilization,el=node.article.querySelector('canvas');
    const k=el.getBoundingClientRect(),W=Math.round(k.width*1.5),H=Math.round(k.height*1.5);
    if(el.width!==W||el.height!==H){el.width=W;el.height=H;}
    const g=el.getContext('2d');paintDeepSpace(g,W,H,d.angle,d.pitch);
-   const scale=Math.min(W,H)*.34/extent,point=(v,j)=>[W/2+(cs*v[j]-sn*v[j+2])*scale,H/2-(cp*v[j+1]-sp*(sn*v[j]+cs*v[j+2]))*scale];
+   const bodies=[],scale=Math.min(W,H)*.414/extent,point=(v,j)=>[W/2+(cs*v[j]-sn*v[j+2])*scale,H/2-(cp*v[j+1]-sp*(sn*v[j]+cs*v[j+2]))*scale];
    for(let j=0;j<4;j++){
     if(j===3&&c.terminal)continue;
     const col=j===3?'113,221,242':colors[j];g.beginPath();
     for(const f of d.trace[i]){const p=j===3?f.planet:f.p;if(p)g.lineTo(...point(p,j===3?0:j*3));}
     const [x,y]=point(j===3?c.planet.p:s.p,j===3?0:j*3);g.lineTo(x,y);g.strokeStyle='rgba('+col+',.55)';g.lineWidth=1.5;g.stroke();
-    if(j<3)paintCorona(g,{x,y},10,j,1);
-    g.beginPath();g.arc(x,y,j===3?5:10,0,Math.PI*2);g.fillStyle='rgb('+col+')';g.fill();
-    g.font='18px sans-serif';g.fillText(j===3?'三体星':names[j],x+14,y+4);
+    bodies.push({x,y,j,col,r:(j===3?.57:1)*Math.max(7,Math.min(17,H*.032))});
    }
+   drawTwinBodies(g,bodies,W,H);
    node.article.querySelector('div').textContent='第 '+yearsLabel(s.t)+' 年  ·  '+c.climate.era+'  ·  '+c.climate.temperature.toFixed(1)+' °C\n'+(c.alive?'第 '+c.number+' 号文明 · '+c.stageName+' · ':'')+c.status+(c.lastDeath?'  /  '+c.lastDeath.cause:'');
  });
  if(!d.error)setText('deltaInfo','第 '+yearsLabel(a.t)+' 年 · 温差 '+Math.abs(a.civilization.climate.temperature-b.civilization.climate.temperature).toFixed(2)+' °C  ·  行星间距 '+Math.hypot(...a.planet.p.map((v,i)=>v-b.planet.p[i])).toExponential(3)+' AU  ·  拖动同步旋转  ·  原世界已暂停');

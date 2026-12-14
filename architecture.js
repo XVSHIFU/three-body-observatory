@@ -1,0 +1,370 @@
+import * as T from './vendor/three.module.js';
+
+// Architecture is merged into static batches. The last component in material
+// describes what a surface is made of. Light, frost and dust are evaluated later.
+const stone=1,steel=2,brass=3,dark=4,lamp=5,lens=6,windows=7,ceramic=8,rock=9,plate=10;
+const tau=Math.PI*2,V=T.Vector3;
+function finish(p,n,tag,idx){
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
+ if(n)geo.setAttribute('normal',new T.Float32BufferAttribute(n,3));
+ geo.setAttribute('surface',new T.Float32BufferAttribute(tag,2));
+ geo.setIndex(idx);
+ if(!n)geo.computeVertexNormals();
+ return geo;
+}
+export function basin(field,quality){
+ const p=[],idx=[],tags=[];
+ const cols={high:736,balanced:512,eco:320}[quality];
+ const rows={high:252,balanced:180,eco:126}[quality];
+ // More samples at the feet of the observer. Closing the circle with the
+ // first column (instead of duplicating it) keeps lighting seamless.
+ let closeCount;
+ for(let i=0;i<=rows;i++){
+  const s=i/rows,r=4.5*(Math.pow(951,s)-1);
+  if(r<230)closeCount=idx.length;
+  for(let j=0;j<cols;j++){
+   const a=j*tau/cols,x=r*Math.sin(a),z=-r*Math.cos(a);
+   p.push(x,field.height(x,z),z);tags.push(0,1);
+   if(i){
+    const a=(i-1)*cols+j,b=(i-1)*cols+(j+1)%cols;
+    idx.push(a,b,a+cols,b,b+cols,a+cols);
+   }
+  }
+ }
+ const g=finish(p,null,tags,idx);
+ g.userData.shadowCount=closeCount;
+ return g;
+}
+
+// Primitives are cached during construction and released after batching.
+class Builder{
+ constructor(field,key){
+  this.p=[];this.n=[];this.tag=[];this.idx=[];this.origin=new V();this.axis=new T.Quaternion();
+  this.cache=new Map();this.field=field;this.key=key;
+ }
+ rand(){return this.field.hash(++this.key);}
+ anchor(x,y,z,heading=0){
+  this.origin.set(x,y,z);this.axis.setFromAxisAngle(new V(0,1,0),-heading);
+ }
+ emit(g,pos,scale,rotation,material,tone=1){
+  const offset=this.p.length/3;
+  const q=rotation.premultiply(this.axis),translation=pos.applyQuaternion(this.axis).add(this.origin);
+  const {position,normal}=g.attributes;
+  const v=new V();
+  for(let j=0;j<position.count;j++){
+   v.fromBufferAttribute(position,j).multiply(scale).applyQuaternion(q).add(translation);
+   this.p.push(v.x,v.y,v.z);
+   v.fromBufferAttribute(normal,j).divide(scale).applyQuaternion(q).normalize();
+   this.n.push(v.x,v.y,v.z);
+   this.tag.push(material,tone);
+  }
+  if(g.index)for(const i of g.index.array)this.idx.push(offset+i);
+  else for(let j=0;j<position.count;j++)this.idx.push(offset+j);
+ }
+ shape(key,create){
+  if(!this.cache.has(key))this.cache.set(key,create());
+  return this.cache.get(key);
+ }
+ place(g,x,y,z,sx,sy,sz,m,rot=[0,0,0],tone=1){
+  this.emit(g,new V(x,y,z),new V(sx,sy,sz),new T.Quaternion().setFromEuler(new T.Euler(...rot)),m,tone);
+ }
+ box(x,y,z,w,h,d,m,a=0,tone=1){
+  this.place(this.shape('box',()=>new T.BoxGeometry()),x,y,z,w,h,d,m,typeof a==='number'?[0,a,0]:a,tone);
+ }
+ cylinder(x,y,z,r,h,m,top=1,sides=12,rot=[0,0,0],tone=1){
+  const geo=this.shape('c'+top+'/'+sides,()=>new T.CylinderGeometry(top,1,1,sides));
+  this.place(geo,x,y,z,r,h,r,m,rot,tone);
+ }
+ dome(x,y,z,r,h,m){
+  this.place(this.shape('dome',()=>new T.SphereGeometry(1,16,8,0,tau,0,Math.PI*.5)),x,y,z,r,h,r,m);
+ }
+ ring(x,y,z,r,thick,m,rot=[Math.PI/2,0,0],arc=tau){
+  const k=+(thick/r).toFixed(4);
+  const geo=this.shape('r'+k+'/'+arc,()=>new T.TorusGeometry(1,k,6,arc===tau?64:28,arc));
+  this.place(geo,x,y,z,r,r,r,m,rot);
+ }
+ beam(a,b,w,m,depth=w){
+  const from=new V(...a),to=new V(...b),dir=to.clone().sub(from),len=dir.length();
+  this.emit(this.shape('box',()=>new T.BoxGeometry()),from.lerp(to,.5),new V(w,len,depth),new T.Quaternion().setFromUnitVectors(new V(0,1,0),dir.normalize()),m);
+ }
+ rubble(x,y,z,r,tone=1){
+  const g=this.shape('basalt',()=>new T.DodecahedronGeometry(1,0));
+  this.place(g,x,y,z,r,r*(.24+this.rand()*.72),r*(.49+this.rand()*.66),rock,[this.rand()*.36,this.rand()*tau,this.rand()*.4],tone);
+ }
+ build(){
+  for(const g of this.cache.values())g.dispose();
+  return finish(this.p,this.n,this.tag,this.idx);
+ }
+}
+
+export function station(field,quality){
+ const b=new Builder(field,field.seed*1789+414);
+ // Basalt shelf, nearby scree and a ring of eroded monoliths in the valley.
+ for(let i=0;i<(quality==='eco'?310:680);i++){
+  const angle=b.rand()*tau,r=5.7+Math.pow(b.rand(),1.24)*34,x=Math.sin(angle)*r,z=-Math.cos(angle)*r;
+  const scale=(.06+b.rand()**4*.62)*(r>13?2.3:1);
+  b.rubble(x,field.height(x,z)-scale*.15,z,scale,.54+b.rand()*.7);
+ }
+ b.key=field.seed*1789+8124;
+ for(let i=0;i<42;i++){
+  const a=b.rand()*tau,d=191+b.rand()*138,x=Math.sin(a)*d,z=-Math.cos(a)*d,y=field.height(x,z);
+  const extent=3+9*b.rand();
+  b.rubble(x,y-.34*extent,z,extent,.79);
+  if(i%4===1){
+   for(let k=0;k<4;k++){
+    const size=extent*(.43+b.rand()*.9);
+    b.cylinder(x+3*k,y+size*.35,z+k,extent*.62,size*2,rock,.55,6,[.12,a,-.16],.82);
+   }
+  }
+ }
+ // A flush stone azimuth scale. Bronze inlays and broken sets of steps give
+ // the instrument a scale in the scene even when the HUD is hidden.
+ b.cylinder(0,-.205,0,5.35,.65,rock,.93,72);
+ b.cylinder(0,.14,0,4.94,.22,dark,.99,80);
+ b.cylinder(0,.299,0,4.68,.126,plate,1,96);
+ for(const r of [1.24,1.34,2.44,3.59,3.70,4.33,4.6]){
+  b.ring(0,.364,0,r,r===4.6?.044:.018,brass);
+ }
+ for(let i=0;i<96;i++){
+  const a=i*tau/96,dx=Math.sin(a),dz=Math.cos(a),major=i%8===0;
+  const len=major?.68:i%2?.18:.3;
+  b.box(dx*(4.34-len/2),.37,dz*(4.34-len/2),major?.062:.031,.024,len,brass,a);
+  if(major)b.box(dx*2.49,.371,dz*2.49,.032,.028,2.22,brass,a);
+  if(i%4===0)b.box(dx*5.01,.123,dz*5.01,1.25,.29,.51,stone,a);
+  if(i%24===0){
+   b.cylinder(dx*5.06,.38,dz*5.06,.2,.62,steel,.83,6);
+   b.cylinder(dx*5.06,.71,dz*5.06,.17,.046,brass,1,6);
+  }
+ }
+ b.cylinder(0,.48,0,.97,.22,stone,.91,8);
+ b.cylinder(0,.615,0,.83,.075,brass,1,8);
+ b.cylinder(0,.73,0,.82,.17,steel,.85,8);
+ b.cylinder(0,2.37,0,.337,3.18,dark,.47,6);
+ for(let i=0;i<3;i++){
+  const a=i*tau/3,dx=Math.sin(a),dz=Math.cos(a);
+  b.beam([dx*.59,.81,dz*.59],[dx*.15,3.46,dz*.15],.142,steel);
+  b.beam([dx*.61,.81,dz*.61],[dx*.18,3.46,dz*.18],.056,brass);
+ }
+ b.cylinder(0,3.94,0,.2,.098,brass,1,6);
+ b.cylinder(0,4.234,0,.156,.51,steel,.2,6);
+ b.cylinder(0,4.53,0,.045,.21,brass,.25,6);
+ return b.build();
+}
+
+function citadel(b,stage,ruin){
+ const h=stage===0?10:stage===1?20:stage===2?31:35+stage*1.8;
+ const r=stage===0?6:14;
+ // Terraced shelter with heavy buttresses and twin meridian arcs.
+ for(let j=0;j<(ruin?2:5);j++){
+  const w=r*(1-j*.115);
+  b.cylinder(0,j*1.18-.15,0,w,1.77,stone,.94,8,[0,Math.PI/8,0]);
+  b.cylinder(0,j*1.18+.79,0,w*.934,.18,ruin?dark:brass,1,8,[0,Math.PI/8,0]);
+ }
+ if(ruin){
+  b.cylinder(0,5,0,4.2,8,rock,.66,7,[0,0,.22]);
+  b.box(4,7,1,1.8,15,2.9,steel,[.18,.22,-.32]);
+  b.ring(-3,6,2,r*.82,.62,brass,[.4,.4,1.31],2.44);
+  b.ring(2,7,-3,r,.69,stone,[-.45,.72,-1.31],1.47);
+  for(let j=0;j<36;j++)b.rubble((b.rand()-.5)*33,2*b.rand(),(b.rand()-.5)*21,.5+b.rand()*2.82);
+  return;
+ }
+ b.cylinder(0,5.12,0,r*.55,.65,dark,1,16);
+ b.dome(0,5.38,0,r*.46,r*.27,ceramic);
+ b.cylinder(0,h*.5+3,0,stage===0?.96:2.6,h-3,dark,.31,8);
+ if(stage>=1)for(let j=0;j<4;j++){
+  const y=h*(.33+j*.117);
+  b.cylinder(0,y,0,2.93-.37*j,.55,brass,1,12);
+  b.cylinder(0,y+.4,0,2.67-.37*j,.22,lens,1,12);
+ }
+ for(let i=0;i<4;i++){
+  const a=i*Math.PI/2,dx=Math.sin(a),dz=Math.cos(a);
+  const p=[dx*r*.61,4.3,dz*r*.61],q=[dx*1.1,h*.77,dz*1.1];
+  b.beam(p,q,r*.104,steel,r*.081);
+  b.beam([dx*r*.672,4.3,dz*r*.672],[dx*1.55,h*.78,dz*1.55],.14,lamp);
+ }
+ b.cylinder(0,h+.9,0,1.07,.3,lamp,1,8);
+ b.cylinder(0,h+2.9,0,.58,4,brass,.12,6);
+ if(stage<1)return;
+ const axisY=h*.596,arcR=h*.423;
+ for(const [angle,spin,width] of [[.28,.46,.55],[-.5,-.78,.27]]){
+  b.ring(0,axisY,0,arcR,width,brass,[angle,spin,.06]);
+  b.ring(0,axisY,0,arcR-width,.13,lamp,[angle,spin,.06]);
+ }
+ for(let i=0;i<6;i++){
+  const a=i*tau/6;
+  b.cylinder(Math.sin(a)*r*.84,5,Math.cos(a)*r*.84,.61,7.5,steel,.61,7);
+  b.cylinder(Math.sin(a)*r*.84,8,Math.cos(a)*r*.84,.55,.28,lens,1,7);
+ }
+}
+
+// Enclosing berms, district gates and a buried transport spine remain in place
+// after abandonment. All offsets are local to the settlement's own bearing.
+function precinct(b,r,ruin,stage){
+ const count=48;
+ for(let j=0;j<count;j++){
+  const a=tau*j/count,dx=Math.sin(a),dz=Math.cos(a);
+  const side=r*.134;
+  if(j%8===0){
+   for(const k of [-1,1]){
+    const h=ruin?1.9:stage>0?6.9:3.9;
+    b.box(r*dx+k*dz*2.66,h*.5-1,r*dz-k*dx*2.66,1.34,h+2,3.8,steel,a);
+    if(!ruin)b.box(r*dx+k*dz*2.66,h,r*dz-k*dx*2.66,1.47,.19,4,lamp,a);
+   }
+   if(!ruin){
+    const h=stage>0?5.3:3.1;
+    b.box(dx*r,h,dz*r,6.15,1.24,3.5,ceramic,a);
+    b.box(dx*r,h-.64,dz*r,5,.16,3.87,lamp,a);
+   }
+  }else{
+   const h=ruin?1.3*b.rand():stage===0?1.5:2.9;
+   b.box(dx*r,h*.5-1.54,dz*r,side,h+3,2.6,stone,a,.85);
+   b.box(dx*r,h+.19,dz*r,side,.44,2.93,steel,a);
+   if(!ruin){
+    b.box(dx*(r+1.42),h-.12,dz*(r+1.42),side*.94,.156,.14,lamp,a);
+    b.box(dx*(r+1.42),h*.5-.41,dz*(r+1.42),.59,h+1,1.65,steel,a);
+   }
+  }
+ }
+}
+function town(b,site){
+ const {stage,ruin,owner,bearing}=site;
+ const d=119+owner%3*7,x=d*Math.sin(bearing),z=-d*Math.cos(bearing),level=-18.15;
+ b.key=owner*15371+b.field.seed*173;
+ b.anchor(x,level,z,bearing);
+ citadel(b,stage,ruin);
+ const districts=stage===0?2:Math.min(6,stage+3);
+ const span=stage===0?25:22+districts*7.3;
+ precinct(b,span,ruin,stage);
+ // Collapsing walls must not reseed the intact floor plans.
+ b.key=owner*15371+b.field.seed*173+4242;
+ for(let j=0;j<districts;j++){
+  const r=(stage===0?10:19)+j*7.5;
+  const n=6*Math.max(2,Math.floor(.138*r));
+  for(let i=0;i<n;i++){
+   const a=tau*(i+.5)/n;
+   if(Math.abs(Math.sin(3*a))*r<12)continue;
+   const dx=r*Math.sin(a),dz=r*Math.cos(a);
+   const h=(2.6+(stage+1)*4.32*b.rand()**2.53)*(1.28-.88*j/districts),size=1.79+b.rand()*1.18;
+   const type=b.rand(),tone=.66+b.rand()*.62;
+   if(ruin){
+    const broken=1.3+h*.44;
+    b.box(dx,broken*.5-1.2,dz,2.2,broken+2.41,size,rock,[type*.69,a,-.16],tone);
+    b.box(dx-1.3,.1,dz,1.17,h*.54,1.53,dark,[type*1.78,a,.2]);
+    b.box(dx+1.7,1.1,dz-.8,1.2,3.23,size*1.5,stone,[.14,a,.08],.48);
+   }else if(type<.22||stage===0){
+    b.cylinder(dx,-.61,dz,size*1.22,5,windows,1,10,[0,a,0],tone);
+    b.dome(dx,1.87,dz,size*1.21,size*.82,ceramic);
+    b.cylinder(dx,1.86,dz,size*1.26,.128,lamp,1,10);
+    b.cylinder(dx,2+size*.68,dz,size*.56,.24,steel,1,8);
+   }else if(type<.51||j===districts-1){
+    const top=Math.min(h,9.1);
+    b.box(dx,top*.5-1.55,dz,5.84,top+3.1,4.93,windows,a,tone);
+    b.box(dx,top+.18,dz,6.18,.53,5.43,ceramic,a);
+    b.box(dx,top+.78,dz,4.21,.86,2.81,steel,a);
+    b.box(dx,top-.68,dz,6.02,.12,5.17,brass,a);
+    b.box(dx+1.66,top+.93,dz,.57,1.72,.52,steel,a);
+   }else{
+    // A tapered shell with stepped service decks, a recessed lantern and fins.
+    const levels=h>9?3:2;
+    b.cylinder(dx,0,dz,size*1.24,6,stone,.89,8);
+    for(let k=0;k<levels;k++){
+     const w=size*(1-.18*k),high=h/levels;
+     b.cylinder(dx,(k+.5)*high+1.76,dz,w,high,windows,.92,8,[0,a,0],tone);
+     b.cylinder(dx,(k+1)*high+1.8,dz,w*1.07,.43,steel,1,8,[0,a,0]);
+    }
+    b.cylinder(dx,h+2.3,dz,size*.48,1.25,ceramic,.62,8);
+    if(type>.79){
+     b.cylinder(dx,h+3.31,dz,.34,2.8,brass,.14,5);
+     b.cylinder(dx,h+4.65,dz,.152,.21,lamp,1,5);
+    }
+    for(const k of [-1,1]){
+     b.beam([dx+k*size,1,dz],[dx+k*size*.62,h+1.8,dz],.3,steel,.53);
+    }
+   }
+  }
+ }
+ for(let j=0;j<6;j++){
+  const a=tau*j/6,dx=Math.sin(a),dz=Math.cos(a);
+  const length=span+(ruin?3:13);
+  b.box(dx*length*.5,-1.5,dz*length*.5,3.76,4.8,length,stone,a);
+  b.box(dx*length*.5,1.,dz*length*.5,3.57,.19,length,dark,a);
+  // Slopes join the elevated causeways to the lower salt flats.
+  const ramp=length+5.4;
+  b.box(dx*ramp,-1.5,dz*ramp,4.1,1.48,11.7,stone,[.32,a,0,'YXZ']);
+  for(const k of [-1,1]){
+   b.box(dx*ramp+k*dz*1.71,-.7,dz*ramp-k*dx*1.71,.19,.18,11.72,ruin?dark:brass,[.32,a,0,'YXZ']);
+   const path=t=>[dx*t+dz*k*1.69,dz*t-dx*k*1.69];
+   const [x,z]=path(length*.5);
+   b.box(x,1.17,z,.23,.23,length,ruin?dark:lamp,a);
+   for(let d=12;d<length;d+=7){
+    const [x,z]=path(d);
+    b.box(x,1.82,z,.31,1.5,.31,steel,a);
+    if(!ruin)b.box(x,2.53,z,.42,.34,.42,lamp,a);
+   }
+  }
+  // Transfer platforms outside the gates are part of the same footprint.
+  if(stage<1)continue;
+  for(const k of [-1,1]){
+   const x=dx*(span+7)+k*dz*6.8,z=dz*(span+7)-k*dx*6.8;
+   b.cylinder(x,-1.84,z,4.5,3.7,stone,.91,8,[0,a,0]);
+   if(ruin){b.box(x,.64,z,2.8,2.08,2.41,rock,[.35,a,.4]);continue;}
+   b.cylinder(x,.01,z,3.96,.38,steel,1,8,[0,a,0]);
+   if(k<0){
+    b.dome(x,.14,z,3.01,2.41,ceramic);
+    b.cylinder(x,.36,z,3.1,.19,lamp,1,12);
+    b.cylinder(x,2.33,z,1.25,.52,dark,1,8);
+   }else{
+    b.cylinder(x,1.86,z,1.52,3.7,steel,.68,8);
+    b.cylinder(x,4.4,z,1.35,1.4,brass,.82,8);
+    b.cylinder(x,5.21,z,1.07,.34,lens,1,8);
+    b.cylinder(x,6.87,z,.22,3.6,steel,.42,6);
+    b.cylinder(x,8.74,z,.17,.31,lamp,1,6);
+   }
+  }
+ }
+ if(ruin){
+  for(let i=0;i<135;i++){
+   const a=b.rand()*tau,r=span*(.19+b.rand()*.92);
+   b.rubble(Math.sin(a)*r,.03,Math.cos(a)*r,.85+2.11*b.rand(),.77);
+  }
+  return;
+ }
+ if(stage<2)return;
+ // Paired air intakes, with covered access ways into the inner precinct.
+ for(const side of [-1,1]){
+  const x=side*30;
+  b.cylinder(x,6,0,3.78,18,steel,.68,8);
+  b.cylinder(x,14,0,3,7,windows,.88,8);
+  b.cylinder(x,17.4,0,2.92,.53,brass,1,8);
+  b.cylinder(x,19,0,2.61,3,steel,.19,8);
+  b.cylinder(x,21,0,.16,6,steel,.4,6);
+  b.cylinder(x,24,0,.22,.25,lens,1,6);
+  b.beam([x,8,0],[side*10,5,0],1.5,steel,2);
+  b.beam([x,8.8,0],[side*10,5.84,0],.14,lamp,2);
+ }
+}
+
+export function sites(field,local){
+ const b=new Builder(field,741);
+ for(const townInfo of local.settlements)town(b,townInfo);
+ for(const f of local.facilities){
+  const d=73,az=f.bearing;
+  b.anchor(d*Math.sin(az),-18,-d*Math.cos(az),az);
+  const indicator=f.condition>0?11:dark;
+  b.cylinder(0,-.1,0,7.2,5,stone,.92,8);
+  b.cylinder(0,2.51,0,6.41,.23,indicator,1,12);
+  if(f.id==='watch'||f.id==='orbit'){
+   b.cylinder(0,8,0,1.7,17,steel,.78,8);
+   b.ring(0,17,0,6.4,.5,brass,[1.07,0,.5]);
+   for(let k=0;k<8;k++){
+    const a=tau*k/8;
+    b.beam([0,14,0],[Math.sin(a)*6,17+Math.cos(a)*3,Math.cos(a)*5.4],.15,steel);
+   }
+  }else{
+   b.dome(0,2.68,0,6.25,3.23,ceramic);
+   for(let i=-1;i<2;i++)b.cylinder(4*i,9,-3,.81,20+4*i,steel,.44,6);
+  }
+ }
+ return b.idx.length?b.build():null;
+}

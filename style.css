@@ -136,7 +136,18 @@ body.chartReview #review{display:none}
 body.chartReview #research{display:block}
 #pair article ol{display:none;overflow-y:auto;border-top:1px solid var(--line);margin-top:6px;overscroll-behavior:contain;line-height:1.6;flex:1}
 #pair.logs article ol{display:block}
-#pair.logs article canvas{flex:.6}
+#pair.logs article canvas{flex:1.65}
+#pair canvas{border:1px solid #a7c9e31c;border-radius:12px;margin:8px 0}
+#pair h2 small{color:var(--muted)}
+#pair article div{font-variant-numeric:tabular-nums;color:#dbe7ed}
+#pair article ol{scrollbar-width:thin}
+#plotLegend{display:flex;align-items:center;gap:14px}
+#plotLegend span{display:flex;align-items:center;gap:6px}
+#plotLegend span:before{content:"";width:14px;height:2px;background:#f7bf7f}
+#plotLegend span+span:before{background:#79e5eb}
+#researchDetails{color:#e1ebf1;line-height:1.75}
+#research .jumpRow button[aria-current]{background:#183649;color:#d4faff;border-color:#578992}
+@media(max-width:540px){#plotLegend{gap:10px}#plotLegend span:before{width:10px}}
 #pair ol li{padding:10px 6px;font-size:13px;color:#b9cddf;border-bottom:1px solid var(--line)}
 #pair article ol:empty:before{content:"等待首条大事记录";font-size:12px;color:var(--muted)}
 .ground .telemetry,.ground #chronicle{filter:drop-shadow(0 1px 5px #08101c)}
@@ -230,11 +241,53 @@ body.chartReview #research{display:block}
  .reviewing .civRead #reasonNow,.research .civRead #reasonNow{display:none}
 }
 @media(max-height:510px) and (orientation:landscape){
- .ground.reviewing #stationView{top:12%;max-width:none}
- .ground.reviewing #sunList,.ground.reviewing .stationActions{display:inline-flex}
+ .ground.reviewing #stationView{top:10%;max-width:202px}
+ .ground.reviewing #sunList,.ground.reviewing .stationActions{display:flex;gap:3px;margin-top:4px}
+ .ground.reviewing #sunList button,.ground.reviewing .stationActions :is(select,button){padding:4px;font-size:11px;min-height:26px}
  .ground.reviewing #review,.ground.chartReview #research{width:clamp(230px,33vw,360px);max-height:calc(88vh - 142px);bottom:72px;overflow:auto;padding:6px 10px}
  .ground.reviewing #reviewText{font-size:12px;line-height:1.35}
  .ground.reviewing #review .kicker{margin:0}
  .ground.reviewing .jumpRow button{min-height:26px;padding-block:2px}
  .ground.reviewing #siteRecord{line-height:1.35}
+}
+/* Keep the central sight line free for the gnomon and the horizon. */
+.ground #hud{background:linear-gradient(#02070fb0,transparent 22%,transparent 64%,#030913a3 90%,#02060be0)}
+.ground #stationView{top:20%;text-shadow:0 1px 4px #000,0 0 12px #070c13aa}
+.ground #stationView button,.ground #stationView select{background:#0b1725a6;border-color:#ddedf62e;backdrop-filter:blur(9px)}
+.ground #stationView button:enabled:hover{background:#263a4d}
+.ground #stationView button:disabled{color:#bbcad5!important}
+.ground #review{background:linear-gradient(133deg,#07121fd9,#08121dbb);backdrop-filter:blur(13px)}
+.ground #review .jumpRow button{background:#6385a523}
+.ground #review .jumpRow button:hover,.ground #review .jumpRow button[data-current]{background:#7bd1d036;border-color:#98d9df69;color:#dcfbfd}
+.ground.reviewing #chronicle,.ground .live .dash,.ground #seedTag{display:none}
+.ground #review .kicker{margin-bottom:6px}
+.ground #reviewText{font-size:12px;line-height:1.65}
+.ground #stationLabel{letter-spacing:.015em}
+@media(min-width:861px){
+ .ground #chronicle{width:min(25vw,352px)}
+ .ground #review{width:clamp(292px,26vw,358px);bottom:max(120px,16.5vh);padding:12px 14px;max-height:45vh;overflow:auto}
+ .ground #review .jumpRow{gap:5px;margin-top:5px}
+ .ground #review .jumpRow button{padding:5px}
+ .ground #stationView{top:15%;max-width:19.5vw}
+ .ground #stationLabel{font-size:12px}
+ .ground #sunList{gap:4px}
+ .ground #sunList button{white-space:nowrap;font-size:11px;padding:5px 7px}
+ .ground .telemetry{top:19%}
+}
+@media(max-width:860px) and (orientation:portrait){
+ .ground #stationView{top:16%;max-width:47vw}
+ .ground #stationLabel{font-size:10px}
+ .ground .live .dash,.ground #seedTag{display:none}
+ .ground .telemetry{max-width:43vw}
+ .ground #stationLabel{white-space:normal}
+ .ground #stationView #sunList button{padding-inline:4px}
+ .ground #chronicle{background:none}
+ .ground.reviewing #stationView{top:76px}
+}
+@media(max-height:710px) and (orientation:portrait){
+ .ground.reviewing #stationView{top:54px}
+ .ground:not(.reviewing) #stationView{top:94px}
+}
+@media(max-height:510px) and (orientation:landscape){
+ .ground #stationView{top:12%;max-width:195px}
 }

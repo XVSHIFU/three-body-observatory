@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.js';
+export {SurfaceRenderer} from './surface-renderer.js';
 
 const vertex=`varying vec2 vUv; varying vec3 vNormal; varying vec3 vPosition; varying vec3 vLocal;
 void main(){vUv=uv;vLocal=position;vNormal=normalize(mat3(modelMatrix)*normal);vPosition=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vPosition,1.);}`;
@@ -22,7 +23,9 @@ float fissures(vec3 p){return 1.-smoothstep(.008,.038,abs(fbm(p*13.+fbm(p*4.)*2.
 const vapourField=`
 float cloudOpacity(vec3 p,float temperature) {
  float vapor=smoothstep(35.,140.,temperature)*(1.-smoothstep(220.,600.,temperature));
- float cover=smoothstep(.445-vapor*.068,.675,fbm(p*8.+fbm(p*3.)*2.+fbm(p*31.)*.39));
+ float shear=.24*sin(p.y*7.8)+.33*fbm(p*3.);
+ p.xz=mat2(cos(shear),-sin(shear),sin(shear),cos(shear))*p.xz;
+ float cover=smoothstep(.451-vapor*.068,.677,fbm(p*8.+fbm(p*3.)*2.+fbm(p*31.)*.39));
  return cover*(.66+vapor*.25)*smoothstep(-200.,-100.,temperature)*(1.-smoothstep(420.,845.,temperature));
 }
 `;
@@ -36,7 +39,7 @@ void main(){
  vec3 p=normalize(vLocal),N=normalize(vNormal),V=normalize(cameraPosition-vPosition);
  float elevation=terrainHeight(p),grain=fbm(p*68.),strata=fbm(p*22.+elevation*10.);
  vec3 curl=vec3(fbm(p*3.),fbm(p*4.+6.),fbm(p*5.+14.))-.46;
- float continent=.78*fbm(p*2.9+curl*1.9+vec3(7.3+seedPhase,1.8,4.2))+.14*grain+.08*strata;
+ float continent=.88*fbm(p*2.72+curl*1.54+vec3(7.3+seedPhase,1.8,4.2))+.045*grain+.075*strata;
  float basin=1.-smoothstep(.49,.503,continent),shore=1.-smoothstep(.008,.028,abs(continent-.496));
  float riftField=abs(p.y+.48*p.x-.1+(.5-fbm(p*6.))*1.25);
  float rift=(1.-smoothstep(.025,.095,riftField))*smoothstep(-.4,.25,p.z);

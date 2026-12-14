@@ -1,0 +1,231 @@
+import * as T from './vendor/three.module.js';
+import {basin,station,sites} from './architecture.js';
+import {landVertex,landFragment,vaultVertex,vaultFragment,windVertex,windFragment} from './surface-shaders.js';
+
+const V=T.Vector3,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
+const sunColors=[[.89,.955,1.],[1.,.772,.474],[1.,.413,.196]];
+const vecs=()=>[new V(),new V(),new V()];
+// Keep the projected centre of each sun on the same vertical curve as
+// the terrain, including the lower part of a tilted panorama.
+function lensLift(delta,pitch,aperture,horizon){
+ if(delta>.58)return .30+(delta-.58)/2.73;
+ if(delta>=-.34)return .313*Math.atan(2.45*delta);
+ const under=-delta-.34,span=Math.max(.01,1.569+pitch-.34);
+ const lower=.2174+span*(.453+.29*span);
+ return -.2174-under*(.453+.29*under)-under*under*Math.max(0,(horizon+.056)/aperture-lower)/(span*span);
+}
+function noiseMap(field){
+ const data=new Uint8Array(512*512*4);
+ function periodic(x,z,size){
+  let u=x|0,v=z|0;
+  const mask=size-1,base=(v&mask)*512,next=((v+1)&mask)*512;
+  x-=u;z-=v;x=x*x*(3-2*x);z=z*z*(3-2*z);
+  const a=u&mask,b=(u+1)&mask,H=field.hash;
+  return (H(base+a)*(1-x)+H(base+b)*x)*(1-z)+(H(next+a)*(1-x)+H(next+b)*x)*z;
+ }
+ for(let i=0;i<512*512;i++){
+  let u=(i%512)/16,v=Math.floor(i/512)/16;
+  let sum=0,ridge=0;
+  for(let k=0;k<4;k++){
+   const factor=1<<k,amp=.53/factor;
+   const t=periodic(u*factor,v*factor,32*factor);
+   sum+=amp*t;ridge+=amp*(1.-Math.abs(2*t-1.))**2;
+  }
+  data[4*i]=field.hash(i*193+422)*255;
+  data[4*i+1]=Math.min(255,sum*255);
+  data[4*i+2]=Math.min(255,ridge*255);
+  // A tileable Voronoi boundary distance in the unused fourth channel.
+  // Close dry soil breaks into plates, frost covers them as it settles.
+  let first=8,second=8;
+  const x=Math.floor(u*.5),z=Math.floor(v*.5);
+  for(let a=x-1;a<=x+1;a++)for(let b=z-1;b<=z+1;b++){
+   const id=(a&15)+(b&15)*16;
+   const dx=u*.5-a-.15-.7*field.hash(id+317),dz=v*.5-b-.15-.7*field.hash(id+714);
+   const d=dx*dx+dz*dz;
+   if(d<first){second=first;first=d;}else if(d<second)second=d;
+  }
+  data[4*i+3]=Math.min(255,(Math.sqrt(second)-Math.sqrt(first))*980);
+ }
+ const map=new T.DataTexture(data,512,512,T.RGBAFormat);
+ map.minFilter=T.LinearMipMapLinearFilter;map.magFilter=T.LinearFilter;
+ map.generateMipmaps=true;map.needsUpdate=true;map.wrapS=map.wrapT=T.RepeatWrapping;
+ return map;
+}
+function atlas(n){
+ const size=n*2;
+ const target=new T.WebGLRenderTarget(size,size,{depthBuffer:true,stencilBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+ target.depthTexture=new T.DepthTexture(size,size,T.UnsignedIntType);
+ target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;
+ return target;
+}
+const remove=(scene,mesh)=>{
+ if(!mesh)return;
+ scene.remove(mesh);mesh.geometry.dispose();
+};
+export class SurfaceRenderer{
+ constructor(host,field){
+  this.host=host;
+  this.renderer=host.renderer;
+  this.scene=new T.Scene();
+  this.cam=new T.PerspectiveCamera(65,1,.18,10000);
+  this.shadowCamera=new T.OrthographicCamera(-1,1,1,-1,.1,1000);
+  this.shadowMaterial=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide});
+  this.grains=noiseMap(field);
+  const bank={eye:new V(),lens:new T.Vector4(),screen:new T.Vector2(),day:0,ice:0,heat:0,lit:0,time:0,phase:0,
+   stars:1,glow:1,grains:this.grains,shadows:null,primary:0,texel:1,village:new T.Vector2(),
+   skySun:vecs(),lightDir:vecs(),starTint:sunColors.map(c=>new V(...c)),contribution:[0,0,0],emission:[0,0,0],
+   sunMatrix:Array.from({length:4},()=>new T.Matrix4()),aperture:1};
+  this.u=Object.fromEntries(Object.entries(bank).map(([k,v])=>[k,{value:v}]));
+  this.material=new T.ShaderMaterial({uniforms:this.u,vertexShader:landVertex,fragmentShader:landFragment,side:T.DoubleSide});
+  this.sky=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:this.u,vertexShader:vaultVertex,fragmentShader:vaultFragment,depthWrite:false}));
+  this.sky.frustumCulled=false;this.sky.renderOrder=9;this.scene.add(this.sky);
+  const dust=new T.BufferGeometry(),seeds=new Float32Array(1800*3);
+  for(let i=0;i<seeds.length;i++)seeds[i]=field.hash(i+19362);
+  dust.setAttribute('position',new T.BufferAttribute(seeds,3));
+  this.wind=new T.Points(dust,new T.ShaderMaterial({uniforms:this.u,vertexShader:windVertex,fragmentShader:windFragment,transparent:true,depthWrite:false}));
+  this.wind.frustumCulled=false;this.scene.add(this.wind);
+  this.shadowStamp=null;this.resolution=1;this.cost=0;
+  host.canvas.addEventListener('webglcontextrestored',()=>{this.shadowStamp=null;});
+ }
+ mesh(g,order=0){
+  if(!g)return null;
+  const m=new T.Mesh(g,this.material);
+  m.renderOrder=order;m.frustumCulled=false;this.scene.add(m);return m;
+ }
+ prepare(field,local,quality){
+  const key=field.seed+'/'+quality;
+  if(key!==this.key){
+   remove(this.scene,this.basin);remove(this.scene,this.station);
+   this.basin=this.mesh(basin(field,quality),2);
+   this.station=this.mesh(station(field,quality));
+   this.key=key;this.townKey=null;
+  }
+  const townKey=local.settlements.map(x=>[x.owner,x.stage,x.ruin].join(':')).join(',')+'|'+
+   local.facilities.map(x=>x.id+(x.condition>0)).join(',');
+  if(townKey!==this.townKey){
+   remove(this.scene,this.town);
+   this.town=this.mesh(sites(field,local),1);
+   this.townKey=townKey;this.shadowStamp=null;
+  }
+  const size={eco:384,balanced:768,high:1024}[quality];
+  if(this.tile!==size){
+   this.target?.dispose();this.tile=size;this.target=atlas(size);
+   this.u.shadows.value=this.target.depthTexture;this.u.texel.value=1/(size*2);
+  }
+ }
+ shadowPass(local){
+  const u=this.u,c=this.shadowCamera,n=this.tile,r=this.renderer;
+  const stamp=local.direct.map(s=>s.id+'/'+s.az.toFixed(5)+'/'+s.alt.toFixed(5)).join(',');
+  if(this.shadowStamp===stamp)return;
+  this.shadowStamp=stamp;
+  if(!stamp){this.renderer.initRenderTarget(this.target);return;}
+  const t=this.target;
+  const mask=this.basin.geometry;
+  const auto=r.autoClear;
+  try{
+   r.autoClear=false;
+   this.scene.overrideMaterial=this.shadowMaterial;
+   this.sky.visible=this.wind.visible=false;
+   mask.setDrawRange(0,mask.userData.shadowCount);
+   t.viewport.set(0,0,n*2,n*2);r.setRenderTarget(t);r.clear();
+   // Independent light-space depth tiles for each visible solar source and
+   // a fourth detailed inset around the gnomon for the brightest one.
+   for(const i of [...local.direct.map(s=>s.id),3]){
+    const main=i===3,L=u.lightDir.value[main?u.primary.value:i];
+    const radius=main?17:226;
+    c.left=c.bottom=-radius;c.top=c.right=radius;
+    c.position.copy(L).multiplyScalar(380);
+    c.up.set(0,1,0);if(Math.abs(L.y)>.999)c.up.set(0,0,1);
+    c.lookAt(0,0,0);c.updateProjectionMatrix();c.updateMatrixWorld();
+    u.sunMatrix.value[i].multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);
+    t.viewport.set((i%2)*n,Math.floor(i/2)*n,n,n);
+    r.setRenderTarget(t);r.render(this.scene,c);
+   }
+  }finally{
+   this.scene.overrideMaterial=null;mask.setDrawRange(0,Infinity);
+   this.sky.visible=true;r.autoClear=auto;r.setRenderTarget(null);
+  }
+ }
+ render({ctx,field,state,local,w,h,dpr,quality,az,tilt,zoom,framed,labels,stars,glow,clean,moving}){
+  this.prepare(field,local,quality);
+  const r=this.renderer,u=this.u,host=this.host;
+  const px=(moving?this.resolution:1)*Math.min(dpr,Math.sqrt(({eco:750000,balanced:2000000,high:4000000}[quality])/(w*h)));
+  if(host.width!==w||host.height!==h||host.dpr!==px){
+   r.setPixelRatio(px);r.setSize(w,h,false);host.width=w;host.height=h;host.dpr=px;
+  }
+  const compact=w<=860&&h>w;
+  const reduced=compact&&framed&&!clean;
+  // The short portrait layout keeps the entire dial above the chapter card.
+  const short=reduced?clamp((816-h)/176):0;
+  const aperture=(compact?Math.max(.323,.46-(zoom-1)*.22)*(1-.294*short):.875)*zoom;
+  const horizon=reduced?.55+.051*short:.474;
+  const fov=(compact?Math.max(2.3,2.87-(zoom-1)*1.16):Math.min(3.25,Math.max(3.05,2.03+w/h*.695)))/zoom;
+  const pitch=tilt*.97;
+  u.lens.value.set(az,fov,pitch,horizon);u.aperture.value=aperture;
+  u.screen.value.set(host.canvas.width,host.canvas.height);
+  // A short orbit on the ridge turns into a dolly towards the valley on zoom.
+  const transport=clamp((zoom-1)/.96),pull=11.9-transport*42;
+  const shift=2.59*(1-transport);
+  u.eye.value.set(-pull*Math.sin(az)+shift*Math.cos(az),3.6+10*transport,pull*Math.cos(az)+shift*Math.sin(az));
+  const c=state.civilization,temp=c.climate.temperature;
+  u.time.value=state.t;u.phase.value=field.hash(field.seed+407)*124;
+  u.heat.value=clamp((temp-72)/283);u.ice.value=clamp((3-temp)/66);
+  u.stars.value=+stars;u.glow.value=glow;
+  const active=local.settlements.find(s=>!s.ruin);
+  u.lit.value=active?.brightness||0;
+  const d=active?119+active.owner%3*7:0;
+  u.village.value.set(d*Math.sin(active?.bearing||0),-d*Math.cos(active?.bearing||0));
+  const power=local.sum;
+  const day=clamp(Math.pow(power*1.5,.28));
+  u.day.value=day;
+  // Horizontal flux sets the overall exposure. Use unprojected power
+  // here since the material shader already applies the surface cosine.
+  const directPower=local.direct.reduce((n,s)=>n+s.power,0);
+  let max=-1;
+  for(const s of local.all){
+   const i=s.id,alt=s.alt,angle=s.az;
+   const flux=s.above?s.power*Math.sin(alt):0;
+   if(flux>max){max=flux;u.primary.value=i;}
+   u.lightDir.value[i].set(Math.sin(angle)*Math.cos(alt),Math.sin(alt),-Math.cos(angle)*Math.cos(alt));
+   u.contribution.value[i]=(s.above?s.power:0)/Math.max(directPower,.00001)*day*(1.12+.34*u.heat.value);
+   u.emission.value[i]=s.above?clamp(Math.pow(s.power,.32)*.92,.12,1.3):0;
+   const delta=alt-pitch;
+   const x=.5+wrap(angle-az)/fov,y=horizon+aperture*lensLift(delta,pitch,aperture,horizon);
+   const disc=s.faint?1.35/h:Math.max(2.5/h,Math.min(.184,.0055+s.radius*3.57)*Math.min(compact?.7:1,w/h*(compact?1.3:.72))*zoom);
+   u.skySun.value[i].set(x,y,s.above?disc:0);
+  }
+  const tick=performance.now();
+  const previous=r.debug.onShaderError;
+  let failed=false;
+  r.debug.onShaderError=(gl,program,vs,fs)=>{
+   failed=true;console.error(gl.getProgramInfoLog(program),gl.getShaderInfoLog(vs),gl.getShaderInfoLog(fs));
+  };
+  try{
+   this.shadowPass(local);
+   this.wind.visible=quality!=='eco'&&(u.ice.value>.32||u.heat.value>.28);
+   r.render(this.scene,this.cam);
+   if(failed)throw new Error('Surface shader compilation failed');
+   ctx.drawImage(host.canvas,0,0,w,h);
+  }finally{r.debug.onShaderError=previous;}
+  // Lower only the moving image on slow devices. A stopped view always
+  // returns to full resolution, keeping the time samples and shadows intact.
+  if(moving){
+   this.cost=.78*this.cost+.22*Math.min(200,performance.now()-tick);
+   if(this.cost>45&&this.resolution>.5){this.resolution-=.125;this.cost=25;}
+   if(this.cost<14&&this.resolution<1){this.resolution+=.125;this.cost=25;}
+  }
+  if(labels&&!clean){
+   ctx.save();
+   ctx.shadowBlur=5;ctx.shadowColor='#111722';ctx.fillStyle='#fdf7e4';ctx.font='15px Georgia';
+   for(const s of local.direct){
+    const p=u.skySun.value[s.id],pad=Math.max(8,p.z*h+8);
+    const text='αβγ'[s.id]+(s.faint?'  飞星':'');
+    const left=p.x*w+pad+ctx.measureText(text).width>w*(compact?.93:.79);
+    ctx.textAlign=left?'right':'left';
+    ctx.fillText(text,p.x*w+(left?-pad:pad),h*(1-p.y)-3);
+   }
+   ctx.restore();
+  }
+ }
+}

@@ -98,14 +98,17 @@ function stationDial(g,x,y,r,sun,az){
  }
  g.stroke();g.restore();
 }
+const stationTerrain=typeof module!=='undefined'?require('./topography'):StationTerrain;
 const landscapeData=typeof module!=='undefined'?require('./observations'):{siteHistory,settlementLight};
 const panoramaScale=.56*.92/(Math.PI/2);
 const wrapBearing=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const stationBearing=owner=>wrapBearing(1.48+(owner-1)*2.3999632297);
 const stationDegrees=angle=>((Math.round(angle*180/Math.PI)%360)+360)%360;
 function stationState(s,lat,lon=0){
+ const relief=stationTerrain.get(s.seed);
+ const simple=typeof window!=='undefined'&&(!bodyRenderer?.available||terrainFailed);
  const all=skyAt(s,lat,lon).map(light=>{
-  const mask=Math.max(0,...[0,1,2,3].map(i=>ridgeAt(light.az,i)))/panoramaScale;
+  const mask=simple?Math.max(0,...[0,1,2,3].map(i=>ridgeAt(light.az,i)))/panoramaScale:relief.horizon(light.az);
   return {...light,mask,above:light.alt>mask};
  });
  const direct=all.filter(l=>l.above);
@@ -208,7 +211,22 @@ function paintSites(g,local,w,h,bearing,field,line,zoom){
   g.restore();
  }
 }
+let terrainView=null,terrainFailed=false;
 function paintLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false){
+ if(bodyRenderer?.available&&!terrainFailed){
+  const field=stationTerrain.get(s.seed);
+  try{
+   if(!terrainView)terrainView=new BodyRenderer.SurfaceRenderer(bodyRenderer,field);
+   terrainView.render({ctx:g,field,state:s,local:stationState(s,lat,longitude),w,h,dpr,quality,az:bearing,tilt,zoom,framed,labels:showLabels,stars:showStars,glow,clean,moving:pointers.size>0||(review?review.playing:!stopped())});
+   return;
+  }catch(e){
+   terrainFailed=true;
+   console.warn('Using simplified panorama.',e);
+  }
+ }
+ paintSimpleLand(g,s,w,h,lat,bearing,tilt,zoom,longitude,framed);
+}
+function paintSimpleLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false){
  const c=s.civilization,T=c.climate.temperature,local=stationState(s,lat,longitude);
  const {direct,sum,sun}=local;
  const compact=framed&&w<=860&&w<=h;
@@ -255,7 +273,7 @@ function paintLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false){
  for(const l of direct){
    const [dx,dy]=stationShadow(l,ph,bearing);
    g.beginPath();g.moveTo(px-sw,py);g.lineTo(px+sw,py);g.lineTo(px+dx+sw,py+dy);g.lineTo(px+dx-sw,py+dy);
-   g.fillStyle='rgba(2,7,18,'+(.23+.54*l.power*Math.sin(l.alt)/(sum+.001))+')';g.fill();
+   g.fillStyle='rgba(2,7,18,'+(.79*l.power*Math.sin(l.alt)/Math.max(.00001,sum))+')';g.fill();
    if(showLabels&&w>680){g.fillStyle='rgb('+colors[l.id]+')';g.font='15px Georgia';g.fillText(names[l.id],px+dx+7,py+dy+7);}
  }
  g.fillStyle='#0d1420';g.fillRect(px-sw,py-ph,sw*2,ph);g.fillRect(px-2*sw,py-5,sw*4,6);
