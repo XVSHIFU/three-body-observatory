@@ -10,7 +10,24 @@ const StationTerrain=(()=>{
   x=smooth(x-u);z=smooth(z-v);
   return (hash(n)*(1-x)+hash(n+1)*x)*(1-z)+(hash(n+4093)*(1-x)+hash(n+4094)*x)*z;
  }
- function create(seed=0){
+ // Presets and the manual latitude/longitude controls use the same terrain.
+ // Longitude is in radians. Both ends of the date line denote one site.
+ const places=[
+  {name:'环山盆地',lat:28,lon:0},
+  {name:'赤道浅海',lat:6,lon:12},
+  {name:'赤岩峡谷',lat:-34,lon:26},
+  {name:'极地冰原',lat:67,lon:41}
+ ];
+ function location(seed=0,latitude=28,longitude=0){
+  const lat=Math.round(latitude*100)/100;
+  const lon=((Math.round(longitude*18000/Math.PI)%36000+54000)%36000-18000)/100;
+  const type=Math.abs(lat)>=58?3:Math.abs(lat)<19?1:lat<0||Math.abs(lon)>74?2:0;
+  const coordinate=Math.round((lat-28)*100)*36000+Math.round(lon*100);
+  const local=coordinate===0?seed:(seed^Math.imul(coordinate,0x9e3779b1))>>>0;
+  return {key:[seed,lat,lon].join('/'),lat,lon,type,seed:local,name:places[type].name};
+ }
+ function create(site){
+  const {seed,type}=site;
   const dx=457*hash(seed+812),dz=289*hash(seed+439);
   function height(x,z){
    const d=Math.sqrt(x*x+z*z);
@@ -21,10 +38,34 @@ const StationTerrain=(()=>{
     const strata=noise(u*.075,v*.075)*.89+noise(u*.21,v*.21)*.38+noise(u*.8,v*.8)*.15;
     const basalt=1.95*(strata-.71)*smooth((d-4.7)/6);
     const slope=bench*(-19+4.8*(noise(u*.023,v*.023)-.5)+1.5*(strata-.6));
-    return -.26+basalt*(1-bench)+slope;
+    // The high observation shelf stays above every lake. Shallow bays run
+    // between the causeways. The three metre foundations reach the bed.
+    const bay=type===1?bench*(1.4+1.1*noise(u*.038,v*.038)):0;
+    return -.26+basalt*(1-bench)+slope-bay*smooth((d-25)/38);
    }
-   // Ridges, cut by smaller valleys as the slope gets steeper.
+   // Join the near and far fields without a step around the valley rim.
+   let edge=-19;
+   if(d<318){
+    const shelf=-19.26+4.8*(noise(u*.023,v*.023)-.5)+1.5*(noise(u*.075,v*.075)*.89+noise(u*.21,v*.21)*.38+noise(u*.8,v*.8)*.15-.6);
+    edge+=(shelf+19-(type===1?1.4+1.1*noise(u*.038,v*.038):0))*(1-smooth((d-230)/88));
+   }
    const apron=smooth((d-230)/520);
+   // Eroded escarpments enclosing a sinuous canyon. Terraces are
+   // horizontal across neighbouring spurs, broken up by narrow ravines.
+   if(type===2){
+    const axis=.37+hash(seed+90)*.93;
+    const along=x*Math.sin(axis)-z*Math.cos(axis);
+    const across=x*Math.cos(axis)+z*Math.sin(axis);
+    const bend=147*Math.sin(along*.004+dx)+.2*along;
+    const dist=Math.abs(across-bend);
+    const wall=noise(u*.0029,v*.0029),scree=noise(u*.009,v*.009);
+    const shelf=smooth((dist-183+116*wall+37*scree)/122);
+    const surface=.66*noise(u*.00125,v*.00125)+.34*wall;
+    const step=smooth((surface-.36)/.072)+smooth((surface-.535)/.065)+smooth((surface-.69)/.043);
+    const teeth=2.3*noise(u*.052,v*.052)+14*scree+24*wall;
+    const mesas=(41+step*51+teeth)*shelf;
+    return edge+smooth((d-239)/237)*(mesas+noise(u*.001,v*.001)*.043*d+14*scree);
+   }
    const a=Math.atan2(x,-z);
    const sector=noise(Math.sin(a)*2.6+dx,Math.cos(a)*2.6+dz);
    const range=noise(Math.sin(a)*5.6+dz,Math.cos(a)*5.6+dx);
@@ -46,7 +87,18 @@ const StationTerrain=(()=>{
    const mantle=.46+.93*spine;
    const lowland=.45+.55*smooth((d-570)/1250);
    const radial=.66+.5*noise(d*.0024+9,dx)+.12*noise(d*.004,dz);
-   return -19+apron*d*height*radial*mantle*lowland;
+   const ridge=d*height*radial*mantle*lowland;
+   if(type===1){
+    const islands=smooth((flank+.36*warp+.15*peak-.721)/.26);
+    return edge-5*apron+apron*ridge*(.018+.58*islands)*smooth((d-490)/440);
+   }
+   if(type===3){
+    const shelf=noise(u*.54+warp,v*.54);
+    const fissure=Math.abs(noise(u*1.13,v*1.34)-.5);
+    const icefield=20*smooth((shelf-.37)/.18)+9*smooth(fissure/.065)+5*ridges;
+    return edge+apron*(icefield+ridge*(.27+.59*smooth((d-600)/1600)));
+   }
+   return edge+apron*ridge;
   }
   // Sample a complete radial section. This has no dependency on screen
   // resolution, the playback rate or the current quality preset.
@@ -55,10 +107,14 @@ const StationTerrain=(()=>{
    for(let r=240;r<4250;r*=1.0165)slope=Math.max(slope,(height(x*r,z*r)-3.6)/r);
    return Math.atan(slope);
   }
-  return {seed,height,horizon,noise,hash};
+  return {...site,height,horizon,noise,hash};
  }
  let cached;
- function get(seed){if(!cached||cached.seed!==(seed??0))cached=create(seed??0);return cached;}
- return {get};
+ function get(seed,latitude=28,longitude=0){
+  const site=location(seed??0,latitude,longitude);
+  if(cached?.key!==site.key)cached=create(site);
+  return cached;
+ }
+ return {get,places,location};
 })();
 if(typeof module!=='undefined')module.exports=StationTerrain;

@@ -7,7 +7,7 @@ uniform vec4 lens;
 uniform float aperture;
 uniform vec2 screen;
 uniform sampler2D grains;
-uniform float day,heat,ice,lit,time,stars,glow,phase;
+uniform float day,heat,ice,lit,time,stars,glow,phase,terrain,shutters,damage;
 uniform float contribution[3],emission[3];
 float sat(float x){return clamp(x,0.,1.);}
 float rnd(vec2 x){
@@ -20,6 +20,9 @@ vec3 haze(vec3 d){
  float sun=0.;
  for(int i=0;i<3;i++)sun+=emission[i]*pow(sat(dot(lightDir[i],d)),4.);
  vec3 twilight=mix(vec3(.113,.252,.364),vec3(.834,.742,.62),day);
+ if(terrain==1.)twilight=mix(twilight,vec3(.49,.776,.88),day*.77);
+ if(terrain==2.)twilight=mix(twilight,vec3(.989,.644,.412),day*.67);
+ if(terrain==3.)twilight=mix(twilight,vec3(.492,.731,.911),day*.89);
  vec3 dust=mix(twilight,vec3(.994,.411,.172),heat*(.21+.79*day));
  dust=mix(dust,vec3(.543,.725,.85),ice*.42*day);
  return dust+vec3(1.,.7,.41)*sun*.392;
@@ -65,7 +68,15 @@ void main(){
  vec3 rim=haze(ray);
  vec3 zenith=mix(vec3(.009,.019,.054),vec3(.075,.208,.347),day);
  zenith=mix(zenith,vec3(.265,.037,.027),day*heat);
+ if(terrain==1.)zenith=mix(zenith,vec3(.031,.244,.512),day*(1.-heat));
  vec3 c=mix(zenith,rim,exp(-altitude*(3.2-heat)));
+ if(terrain==3.&&day<.61){
+  float curtain=detail(vec2(ray.x*3.+ray.z*1.7,ray.y+time*.051)+phase);
+  float line=ray.y-.36-.21*sin(a*2.+phase+curtain*2.)-.14*(curtain-.5);
+  float streak=detail(vec2(a*28.+phase,ray.y*.6-time*.03));
+  c+=mix(vec3(.087,.741,.645),vec3(.52,.25,.9),smoothstep(-.02,.21,line))
+    *(1.-smoothstep(.12,.61,day))*exp(-abs(line)*7.)*smoothstep(-.09,0.,line)*(.13+.78*streak);
+ }
  float fade=(1.-smoothstep(.14,.68,day))*stars;
  if(fade>.001){
   vec2 sph=vec2(atan(ray.x,ray.z),e);
@@ -130,6 +141,9 @@ vec4 projectLocal(vec3 d){
  float len=length(d),pr=max(.001,length(d.xz));
  vec2 forward=vec2(sin(lens.x),-cos(lens.x));
  facing=dot(d.xz,forward)/pr;
+ // Clip the back seam before interpolation instead of sending triangles
+ // spanning the entire display to an expensive fragment shader.
+ if(facing<-.42)return vec4(sign(dot(d.xz,vec2(-forward.y,forward.x)))*3.,-3.,3.,1.);
  float da=atan(dot(d.xz,vec2(-forward.y,forward.x)),dot(d.xz,forward));
  float el=atan(d.y,pr);
  float delta=el-lens.z;
@@ -146,13 +160,120 @@ vec4 projectLocal(vec3 d){
  y+=.00145*mirage*sin(el*237.+time*110.+da*30.);
  return vec4(2.*da/lens.y,2.*y-1.,1.-.36/max(.01,len),1.)*max(.01,len);
 }`;
-export const landVertex=projection+`
+// Only blocks tagged by the settlement builder participate in the fall.
+// Camera, depth and reflected passes all use the same rigid transformation.
+const structural=`
+attribute vec4 foundation;
+uniform float damage,shutters;
 attribute vec2 surface;
+bool settle(inout vec3 p,inout vec3 n){
+ if(surface.x==13.)p.y-=3.72*(1.-shutters);
+ if(damage<=0.||foundation.z==0.||foundation.w==0.)return true;
+ float t=clamp((damage-foundation.z)/.245,0.,1.);
+ if(foundation.w<0.){
+  if(t<=.22)return false;
+  p.y-=4.5*(1.-smoothstep(.22,.9,t));
+  return true;
+ }
+ if(t>=1.)return false;
+ vec3 root=vec3(foundation.x,-18.15,foundation.y);
+ vec3 d=p-root;
+ // Rotate around the foot of each building. Sink the remains into the
+ // rubble as the impact finishes, keeping wide causeways close to grade.
+ float theta=foundation.z*371.;
+ vec3 axis=vec3(cos(theta),0.,sin(theta));
+ float angle=t*t*(foundation.w>1.5?.011:.98);
+ float sn=sin(angle),cs=cos(angle);
+ p=root+d*cs+cross(axis,d)*sn+axis*dot(axis,d)*(1.-cs);
+ n=n*cs+cross(axis,n)*sn+axis*dot(axis,n)*(1.-cs);
+ p.y-=smoothstep(.46,1.,t)*(max(d.y,0.)+6.);
+ return true;
+}`;
+export const depthVertex=structural+`
+void main(){
+ vec3 p=(modelMatrix*vec4(position,1.)).xyz,n=normal;
+ gl_Position=settle(p,n)?projectionMatrix*viewMatrix*vec4(p,1.):vec4(0.,0.,2.,1.);
+}`;
+export const landVertex=projection+structural+`
 varying vec2 material;
 varying vec3 wp,norm;
+uniform float waterLine;
 void main(){
- wp=position;norm=normal;material=surface;
- gl_Position=projectLocal(position-eye);
+ wp=(modelMatrix*vec4(position,1.)).xyz;norm=mat3(modelMatrix)*normal;material=surface;
+ if(!settle(wp,norm)){gl_Position=vec4(0.,0.,2.,1.);return;}
+ vec3 ray=wp-eye;
+ #ifdef MIRROR
+  ray.y=2.*waterLine-wp.y-eye.y;
+ #endif
+ gl_Position=projectLocal(ray);
+}`;
+export const mirrorFragment=common+`
+uniform float waterLine;
+varying vec2 material;
+varying vec3 wp,norm;
+varying float facing;
+void main(){
+ if(facing<-.15||wp.y<waterLine)discard;
+ vec3 n=normalize(norm),light=vec3(.12,.17,.21)*(.71+day);
+ for(int i=0;i<3;i++)light+=starTint[i]*max(0.,dot(n,lightDir[i]))*contribution[i];
+ vec3 c=mix(vec3(.51,.59,.61),vec3(.48,.39,.28),step(1.,material.x))*light;
+ if(material.x==5.||material.x==7.)c+=vec3(1.,.48,.11)*lit;
+ if(material.x==6.)c+=vec3(.3,.9,1.)*lit;
+ if(material.x==3.)c+=vec3(.55,.31,.12)*day;
+ c=mix(c,haze(normalize(wp-eye)),smoothstep(160.,2450.,length(wp-eye))*.81);
+ gl_FragColor=vec4(c,1.);
+}`;
+
+// The clock belongs to the observation. Scrubbing in either direction
+// reconstructs the same puffs without a particle simulation to rewind.
+export const plumeVertex=projection+`
+attribute vec3 source;
+uniform float damage,ice,day;
+uniform vec2 screen,village;
+varying vec4 pigment;
+varying vec2 cloud;
+void main(){
+ vec3 p;
+ float age,radius,amount;
+ vec3 color;
+ if(damage>0.){
+  age=(damage-source.y-.101-.073*position.z)/.294;
+  if(age<=0.||age>=1.){gl_Position=vec4(0.,0.,2.,1.);gl_PointSize=1.;return;}
+  vec2 spread=(position.xy-.5)*(3.+age*11.);
+  p=vec3(source.x,-15.7,source.z);
+  p.xz+=spread+vec2(8.,2.)*age*age;
+  p.y+=age*(6.+19.*position.z);
+  color=mix(vec3(.235,.169,.135),vec3(.997,.582,.307),position.y*.84+.14*heat);
+  color=mix(color,vec3(.754,.854,.912),ice);
+  amount=.39*smoothstep(0.,.13,age)*(1.-smoothstep(.16,1.,age))*(1.-smoothstep(.92,1.,damage));
+  radius=4.+age*15.+4.*position.z;
+ }else{
+  age=fract(position.z+time*5.1);
+  vec2 side=normalize(vec2(-village.y,village.x));
+  vec2 vent=village+side*(position.x<.5?-30.:30.);
+  vent+=(position.xy-.5)*(.87+age*4.)+vec2(8.,3.)*age*age;
+  p=vec3(vent.x,2.16+age*(11.+position.y*5.),vent.y);
+  radius=1.7+age*7.;
+  amount=(.12+.06*ice)*smoothstep(.0,.14,age)*(1.-smoothstep(.1,.99,age));
+  color=vec3(.779,.867,.948);
+ }
+ cloud=position.xy+age*vec2(.045,.018);
+ pigment=vec4(color*(.46+.6*day),amount);
+ vec3 ray=p-eye;
+ gl_Position=projectLocal(ray);
+ gl_PointSize=clamp(screen.y*aperture*radius/max(1.,length(ray)),1.,98.);
+}`;
+export const plumeFragment=`
+varying float facing;
+varying vec4 pigment;
+varying vec2 cloud;
+uniform sampler2D grains;
+void main(){
+ if(facing<-.15)discard;
+ vec2 d=gl_PointCoord-.5;
+ float k=texture2D(grains,cloud+d*.079).g;
+ float fade=1.-smoothstep(.016,.25,dot(d,d));
+ gl_FragColor=vec4(pigment.rgb*(.8+.5*k),pigment.a*fade*smoothstep(.15,.77,k));
 }`;
 
 // The wind field is a repeating volume in world space. Time comes from
@@ -191,6 +312,27 @@ uniform sampler2D shadows;
 uniform float texel;
 uniform int primary;
 uniform vec2 village;
+uniform sampler2D reflection;
+uniform float waterLine;
+vec3 tide(vec3 p,vec3 ray){
+ vec2 q=p.xz*vec2(.165,.247)+time*vec2(4.,1.);
+ float chop=detail(q+detail(q*.37)),ripple=detail(q*vec2(2.6,6.1)+time*3.);
+ vec3 n=normalize(vec3((chop-.5)*.126,1.,(ripple-.5)*.17));
+ vec3 look=reflect(ray,n);
+ vec2 drift=vec2(chop-.5,ripple-.5)*vec2(.009,.038);
+ vec4 sampleLight=texture2D(reflection,gl_FragCoord.xy/screen+drift);
+ vec3 horizon=haze(look);
+ vec3 sky=mix(horizon,vec3(.16,.56,.85)*(.19+.86*day),sat(look.y*1.76));
+ vec3 env=mix(sky,sampleLight.rgb,sampleLight.a);
+ float fresnel=pow(1.-sat(-dot(n,ray)),3.1);
+ vec3 c=mix(vec3(.025,.282,.311),vec3(.08,.613,.638),chop)*(.14+.87*day);
+ c=mix(c,env,.29+.61*fresnel);
+ for(int i=0;i<3;i++){
+  float alignment=sat(dot(look,lightDir[i]));
+  c+=starTint[i]*emission[i]*(.43*pow(alignment,36.)+1.62*pow(alignment,690.));
+ }
+ return c;
+}
 varying vec2 material;
 varying vec3 wp,norm;
 varying float facing;
@@ -230,9 +372,19 @@ vec3 ground(vec3 p,inout vec3 n,float r,out float ao){
  silt+=salt*vec3(.12,.142,.15);
  float slope=sat(4.2*steep+.32*coarse);
  vec3 albedo=mix(silt,strata,slope);
- float cover=sat(ice*1.18+smoothstep(130.,890.,p.y)*(.73-.68*heat)+coarse*.38-.26);
+ if(terrain==2.){
+  float cut=p.y+.028*p.x+coarse*4.+7.*detail(u*.064);
+  float bands=.42+.23*sin(.42*cut)+.21*sin(.166*cut+coarse)+.12*sin(1.6*cut);
+  vec3 rock=mix(vec3(.46,.182,.095),vec3(.98,.64,.365),bands*.85+fine*.15);
+  albedo=mix(albedo,rock*(.74+.33*fine),.82);
+ }
+ if(terrain==1.)albedo=mix(albedo,vec3(.746,.636,.48)*(.75+fine*.4),.41);
+ // Ice advances from sheltered hollows out across the exposed plain.
+ float pockets=detail(p.xz*.014+phase);
+ float cover=sat(ice*1.23+smoothstep(130.,890.,p.y)*(.73-.68*heat)+coarse*.38-.29+(pockets-.5)*1.54);
  float frost=smoothstep(.16,.58,cover-steep*.72+fine*.22-.089);
  vec3 snow=vec3(.79,.875,.938)*(.82+.37*fine);
+ if(terrain==3.)snow=mix(vec3(.148,.406,.571),vec3(.814,.94,1.),sat(.29+coarse-.79*steep+.42*fine));
  albedo=mix(albedo,snow,frost);
  ao=.65+.35*coarse-.19*groove-.47*cracks*(1.-frost*.77);
  ao=mix(ao,1.,frost*.53);
@@ -252,7 +404,17 @@ void main(){
  int id=int(material.x+.5);
  float metal=0.,occ=1.,spec=.065;
  vec3 tint,add=vec3(0.);
- float warm=lit*mix(1.72,1.,day);
+ float warm=lit*mix(1.8,1.08,day);
+ if(wp.y<waterLine&&terrain==1.){
+  float depth=waterLine-wp.y;
+  vec3 p=eye+ray*((waterLine-eye.y)/min(-.0001,ray.y));
+  vec3 c=tide(p,ray);
+  float surf=1.-smoothstep(.04,.34+.29*detail(p.xz*1.3+time),depth);
+  c+=vec3(.26,.33,.35)*surf*(.37+.63*day);
+  float floe=smoothstep(.37,.69,ice+detail(p.xz*.049)*.61-.39);
+  c=mix(c,vec3(.67,.851,.93)*(.16+.84*day),floe);
+  gl_FragColor=vec4(grade(c),1.);return;
+ }
  if(id==0||id==9){
   tint=ground(wp,n,r,occ)*material.y;
   if(id==9)tint*=.69;
@@ -264,9 +426,15 @@ void main(){
   float scratches=grain(wp.xz*60.+wp.y);
   tint=vec3(.428,.39,.343);
   if(id==2||id==7){metal=.65;tint=vec3(.216,.246,.264);}
+  if(id==13){metal=.8;tint=mix(vec3(.19,.214,.23),vec3(.88,.48,.15),step(.82,fract(wp.y*1.37)));}
   if(id==3){metal=1.;tint=vec3(.853,.56,.23);}
   if(id==4){metal=.4;tint=vec3(.095,.118,.134);}
   if(id==8){metal=.56;tint=vec3(.638,.612,.52);}
+  if(id==12){
+   tint=mix(vec3(.064,.266,.443),vec3(.626,.917,1.),sat(n.y*.68+oxide*.77));
+   tint=mix(tint,vec3(.31,.34,.39),heat);
+   spec=.51;
+  }
   if(id==10){
    metal=.17;tint=vec3(.284,.276,.247);
    float a=atan(wp.z,wp.x)/6.2831853;
@@ -282,9 +450,16 @@ void main(){
    float windows=smoothstep(.12,.21,fract(panel.y))*(1.-smoothstep(.5,.63,fract(panel.y)));
    windows*=smoothstep(.11,.27,fract(panel.x))*(1.-smoothstep(.71,.96,fract(panel.x)));
    float rand=rnd(floor(panel));
+   float gate=smoothstep(.0,.31,shutters*1.3-rnd(floor(wp.xz*.18)));
+   windows*=1.-gate;
+   tint=mix(tint,vec3(.416,.399,.37)*(.62+.37*step(.093,fract(panel.y*1.47))),.84*gate);
    add+=mix(vec3(1.,.55,.204),vec3(.68,.955,1.),step(.935,rand))*warm*(.02+.45*step(.47,rand)+.71*step(.86,rand))*windows*1.67;
   }
   float cap=smoothstep(.49,.96,n.y*.75+oxide*.5)*ice;
+  if(id!=12&&id!=10&&id!=9&&id!=3){
+   float soot=smoothstep(.26,.96,heat*1.31+.83*damage+oxide*.4-.36);
+   tint=mix(tint,vec3(.105,.073,.059)*(.45+.65*oxide),soot*.85);
+  }
   if(id!=10&&id!=3)tint=mix(tint,vec3(.82,.903,.97),cap*.85);
   if(id!=10&&id!=5&&id!=6&&id!=11)tint=mix(tint,vec3(.6,.69,.74),smoothstep(.26,.86,ice*oxide-.055*(wp.y+15.))*.7);
   if(id>=5&&id<=6)tint*=.37;
@@ -294,7 +469,7 @@ void main(){
  fill=mix(fill,vec3(.425,.197,.163),heat*.84*day);
  float ambient=.58+.42*n.y;
  vec3 c=tint*fill*ambient*occ;
- float farField=smoothstep(170.,1400.,r);
+
  for(int i=0;i<3;i++){
   float power=contribution[i];
   if(power<=.00001)continue;
@@ -304,7 +479,7 @@ void main(){
   float vis=1.;
   if(r<257.){
    if(i==primary&&r<34.&&length(wp.xz)<15.)vis=occult(3,wp,n,.045);
-   else vis=occult(i,wp,n,.35);
+   else vis=occult(i,wp,n,id==0?.73:.35);
   }
   float sparkle=pow(sat(dot(n,normalize(l-ray))),12.+metal*32.);
   c+=vis*power*starTint[i]*light*(tint*(.94+.22*occ)+spec*sparkle);
@@ -321,6 +496,10 @@ void main(){
  float street=exp(-abs(depth-43.)*.096)*exp(-abs(wp.y+17.)*.152);
  c+=vec3(.163,.092,.026)*warm*street*(1.-day);
  c+=add;
+ if(damage>0.&&depth<80.){
+  float embers=smoothstep(.56,.77,detail(wp.xz*.16+wp.y*.9+time*5.));
+  c+=vec3(1.,.263,.037)*heat*embers*exp(-abs(wp.y+17.)*.33)*damage*1.67;
+ }
  // Valley inversions, distance haze and light scattered in drifting dust.
  float layer=detail(wp.xz*.008+vec2(time*.014,0.));
  float fog=1.-exp(-r*(.00036+.00018*heat+.00007*ice));

@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
-import {basin,station,sites} from './architecture.js';
-import {landVertex,landFragment,vaultVertex,vaultFragment,windVertex,windFragment} from './surface-shaders.js';
+import {basin,station,sites,transit} from './architecture.js';
+import {landVertex,landFragment,vaultVertex,vaultFragment,windVertex,windFragment,plumeVertex,plumeFragment,depthVertex,mirrorFragment} from './surface-shaders.js';
 
 const V=T.Vector3,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
@@ -70,14 +70,17 @@ export class SurfaceRenderer{
   this.scene=new T.Scene();
   this.cam=new T.PerspectiveCamera(65,1,.18,10000);
   this.shadowCamera=new T.OrthographicCamera(-1,1,1,-1,.1,1000);
-  this.shadowMaterial=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide});
+
   this.grains=noiseMap(field);
   const bank={eye:new V(),lens:new T.Vector4(),screen:new T.Vector2(),day:0,ice:0,heat:0,lit:0,time:0,phase:0,
-   stars:1,glow:1,grains:this.grains,shadows:null,primary:0,texel:1,village:new T.Vector2(),
+   terrain:0,damage:0,shutters:0,waterLine:-100,reflection:null,stars:1,glow:1,grains:this.grains,shadows:null,primary:0,texel:1,village:new T.Vector2(),
    skySun:vecs(),lightDir:vecs(),starTint:sunColors.map(c=>new V(...c)),contribution:[0,0,0],emission:[0,0,0],
    sunMatrix:Array.from({length:4},()=>new T.Matrix4()),aperture:1};
   this.u=Object.fromEntries(Object.entries(bank).map(([k,v])=>[k,{value:v}]));
   this.material=new T.ShaderMaterial({uniforms:this.u,vertexShader:landVertex,fragmentShader:landFragment,side:T.DoubleSide});
+  this.shadowMaterial=new T.ShaderMaterial({uniforms:this.u,vertexShader:depthVertex,fragmentShader:'void main(){gl_FragColor=vec4(0.);}',colorWrite:false,side:T.DoubleSide});
+  this.mirror=new T.ShaderMaterial({uniforms:this.u,defines:{MIRROR:1},vertexShader:landVertex,fragmentShader:mirrorFragment,side:T.DoubleSide});
+  for(const m of [this.material,this.shadowMaterial,this.mirror])m.defaultAttributeValues.foundation=[0,0,0,0];
   this.sky=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:this.u,vertexShader:vaultVertex,fragmentShader:vaultFragment,depthWrite:false}));
   this.sky.frustumCulled=false;this.sky.renderOrder=9;this.scene.add(this.sky);
   const dust=new T.BufferGeometry(),seeds=new Float32Array(1800*3);
@@ -85,8 +88,12 @@ export class SurfaceRenderer{
   dust.setAttribute('position',new T.BufferAttribute(seeds,3));
   this.wind=new T.Points(dust,new T.ShaderMaterial({uniforms:this.u,vertexShader:windVertex,fragmentShader:windFragment,transparent:true,depthWrite:false}));
   this.wind.frustumCulled=false;this.scene.add(this.wind);
+  const vapor=new T.BufferGeometry();
+  vapor.setAttribute('position',new T.BufferAttribute(seeds.slice(0,3*640),3));
+  this.plumes=new T.Points(vapor,new T.ShaderMaterial({uniforms:this.u,vertexShader:plumeVertex,fragmentShader:plumeFragment,transparent:true,depthWrite:false}));
+  this.plumes.frustumCulled=false;this.plumes.renderOrder=2;this.scene.add(this.plumes);
   this.shadowStamp=null;this.resolution=1;this.cost=0;
-  host.canvas.addEventListener('webglcontextrestored',()=>{this.shadowStamp=null;});
+  host.canvas.addEventListener('webglcontextrestored',()=>{this.coastStamp=this.shadowStamp=null;});
  }
  mesh(g,order=0){
   if(!g)return null;
@@ -94,18 +101,39 @@ export class SurfaceRenderer{
   m.renderOrder=order;m.frustumCulled=false;this.scene.add(m);return m;
  }
  prepare(field,local,quality){
-  const key=field.seed+'/'+quality;
+  const key=field.key+'/'+quality;
   if(key!==this.key){
    remove(this.scene,this.basin);remove(this.scene,this.station);
-   this.basin=this.mesh(basin(field,quality),2);
+   this.depthBasin?.dispose();
+   const terrain=basin(field,quality);
+   this.basin=this.mesh(terrain,2);
+   this.depthBasin=new T.BufferGeometry();
+   this.depthBasin.setAttribute('position',terrain.getAttribute('position'));
+   this.depthBasin.setAttribute('surface',terrain.getAttribute('surface'));
+   this.depthBasin.setIndex(terrain.userData.shadowIndex);
    this.station=this.mesh(station(field,quality));
    this.key=key;this.townKey=null;
   }
-  const townKey=local.settlements.map(x=>[x.owner,x.stage,x.ruin].join(':')).join(',')+'|'+
+  const townKey=(local.conditions.damage>0?'hazard/':'')+local.settlements.map(x=>[x.owner,x.stage,x.ruin].join(':')).join(',')+'|'+
    local.facilities.map(x=>x.id+(x.condition>0)).join(',');
   if(townKey!==this.townKey){
    remove(this.scene,this.town);
    this.town=this.mesh(sites(field,local),1);
+   this.town?.geometry.computeBoundingSphere();
+   remove(this.scene,this.service);
+   const active=local.settlements.find(s=>!s.ruin);
+   this.service=active?.stage>=2?this.mesh(transit(field,active.stage),1):null;
+   if(this.service)this.service.position.set((119+active.owner%3*7)*Math.sin(active.bearing),-18.15,-(119+active.owner%3*7)*Math.cos(active.bearing));
+   // Emit dust at the same foundations and times used for structural motion.
+   const impacts=this.town?.geometry.userData.impacts;
+   const v=this.plumes.geometry;
+   if(!v.getAttribute('source'))v.setAttribute('source',new T.BufferAttribute(new Float32Array(v.getAttribute('position').count*3),3));
+   const source=v.getAttribute('source');
+   if(impacts){
+    for(let i=0;i<source.array.length;i++)source.array[i]=impacts[i%impacts.length];
+    source.needsUpdate=true;
+   }
+   v.setDrawRange(0,impacts?Math.min(source.count,impacts.length*2):80);
    this.townKey=townKey;this.shadowStamp=null;
   }
   const size={eco:384,balanced:768,high:1024}[quality];
@@ -114,9 +142,24 @@ export class SurfaceRenderer{
    this.u.shadows.value=this.target.depthTexture;this.u.texel.value=1/(size*2);
   }
  }
- shadowPass(local){
+ // This panorama is wider than a perspective frustum. Test the entire
+ // settlement against the rear half-plane, allowing for moving roofs and
+ // the extra few degrees at both sides of a wide display.
+ townInView(){
+  if(!this.town)return false;
+  const {center,radius}=this.town.geometry.boundingSphere;
+  const {eye,lens}=this.u,az=lens.value.x;
+  const x=center.x-eye.value.x,z=center.z-eye.value.z;
+  const allowance=Math.max(0,-Math.cos(lens.value.y*.5))*(Math.hypot(x,z)+radius);
+  return x*Math.sin(az)-z*Math.cos(az)+radius+12+allowance>=0;
+ }
+ shadowPass(local,inView){
   const u=this.u,c=this.shadowCamera,n=this.tile,r=this.renderer;
-  const stamp=local.direct.map(s=>s.id+'/'+s.az.toFixed(5)+'/'+s.alt.toFixed(5)).join(',');
+  const lights=local.direct.map(s=>s.id+'/'+s.az.toFixed(4)+'/'+s.alt.toFixed(4)).join(',');
+  // Objects behind the camera can still cast shadows into the image
+  // when backlit. Only skip them if every shadow points away from view.
+  const cast=inView||local.direct.some(s=>Math.cos(s.az-u.lens.value.x)<.08);
+  const stamp=lights&&[lights,u.primary.value,cast,cast&&u.damage.value,cast&&u.shutters.value].join('|');
   if(this.shadowStamp===stamp)return;
   this.shadowStamp=stamp;
   if(!stamp){this.renderer.initRenderTarget(this.target);return;}
@@ -127,13 +170,19 @@ export class SurfaceRenderer{
    r.autoClear=false;
    this.scene.overrideMaterial=this.shadowMaterial;
    this.sky.visible=this.wind.visible=false;
-   mask.setDrawRange(0,mask.userData.shadowCount);
+   if(this.service)this.service.visible=false;
+   if(this.town)this.town.visible=cast;
+   this.basin.geometry=this.depthBasin;
    t.viewport.set(0,0,n*2,n*2);r.setRenderTarget(t);r.clear();
    // Independent light-space depth tiles for each visible solar source and
    // a fourth detailed inset around the gnomon for the brightest one.
    for(const i of [...local.direct.map(s=>s.id),3]){
     const main=i===3,L=u.lightDir.value[main?u.primary.value:i];
     const radius=main?17:226;
+    if(main){
+     this.basin.geometry=mask;mask.setDrawRange(0,mask.userData.nearCount);
+     if(this.town)this.town.visible=false;
+    }
     c.left=c.bottom=-radius;c.top=c.right=radius;
     c.position.copy(L).multiplyScalar(380);
     c.up.set(0,1,0);if(Math.abs(L.y)>.999)c.up.set(0,0,1);
@@ -143,11 +192,55 @@ export class SurfaceRenderer{
     r.setRenderTarget(t);r.render(this.scene,c);
    }
   }finally{
-   this.scene.overrideMaterial=null;mask.setDrawRange(0,Infinity);
+   this.scene.overrideMaterial=null;this.basin.geometry=mask;mask.setDrawRange(0,Infinity);
+   if(this.town)this.town.visible=true;
    this.sky.visible=true;r.autoClear=auto;r.setRenderTarget(null);
   }
  }
- render({ctx,field,state,local,w,h,dpr,quality,az,tilt,zoom,framed,labels,stars,glow,clean,moving}){
+ // Draw the actual city and coastline below the water plane. Reflection
+ // resolution is independent of the main view and the simulation clock.
+ reflectCoast(quality){
+  const r=this.renderer,u=this.u;
+  const size=quality==='high'?896:quality==='balanced'?592:320;
+  const height=Math.max(64,Math.round(size*u.screen.value.y/u.screen.value.x));
+  if(!this.coast)this.coast=new T.WebGLRenderTarget(size,height);
+  this.coast.setSize(size,height);
+  const stamp=[this.key,this.townKey,...u.lens.value.toArray(),u.aperture.value,u.waterLine.value,u.damage.value,u.lit.value,u.shutters.value,
+    Math.round(u.time.value*90),u.screen.value.x,u.screen.value.y].join('|');
+  if(stamp===this.coastStamp)return;
+  this.coastStamp=stamp;
+  try{
+   this.sky.visible=this.wind.visible=false;
+   this.scene.overrideMaterial=this.mirror;
+   r.setRenderTarget(this.coast);r.render(this.scene,this.cam);
+  }finally{
+   this.scene.overrideMaterial=null;this.sky.visible=true;r.setRenderTarget(null);
+  }
+  u.reflection.value=this.coast.texture;
+ }
+ // The host shares a multisampled canvas with the orbital view. On slow
+ // devices, draw the moving panorama into a single-sample buffer first.
+ // This keeps the expensive landscape shader off the multisampled target
+ // without changing the orbit renderer or the full-quality paused image.
+ drawMoving(){
+  const r=this.renderer,{width,height}=this.host.canvas;
+  if(!this.preview){
+   this.preview=new T.WebGLRenderTarget(width,height);
+   this.blit=new T.Mesh(this.sky.geometry,new T.ShaderMaterial({
+    uniforms:{frame:{value:this.preview.texture}},vertexShader:vaultVertex,
+    fragmentShader:'uniform sampler2D frame; varying vec2 coord; void main(){gl_FragColor=texture2D(frame,coord);}',
+    depthTest:false,depthWrite:false
+   }));
+   this.blit.frustumCulled=false;
+  }
+  this.preview.setSize(width,height);
+  try{
+   r.setRenderTarget(this.preview);
+   r.render(this.scene,this.cam);
+  }finally{r.setRenderTarget(null);}
+  r.render(this.blit,this.cam);
+ }
+ render({ctx,field,state,local,w,h,dpr,quality,az,tilt,zoom,framed,labels,stars,glow,clean,moving,clock}){
   this.prepare(field,local,quality);
   const r=this.renderer,u=this.u,host=this.host;
   const px=(moving?this.resolution:1)*Math.min(dpr,Math.sqrt(({eco:750000,balanced:2000000,high:4000000}[quality])/(w*h)));
@@ -169,8 +262,11 @@ export class SurfaceRenderer{
   const shift=2.59*(1-transport);
   u.eye.value.set(-pull*Math.sin(az)+shift*Math.cos(az),3.6+10*transport,pull*Math.cos(az)+shift*Math.sin(az));
   const c=state.civilization,temp=c.climate.temperature;
-  u.time.value=state.t;u.phase.value=field.hash(field.seed+407)*124;
-  u.heat.value=clamp((temp-72)/283);u.ice.value=clamp((3-temp)/66);
+  u.time.value=clock??state.t;u.phase.value=field.hash(field.seed+407)*124;
+  const {heat,frost,shutters,damage}=local.conditions;
+  u.terrain.value=field.type;u.heat.value=heat;u.ice.value=frost;
+  u.damage.value=damage;u.shutters.value=shutters;
+  u.waterLine.value=field.type===1?-18.24-11*clamp((temp-48)/112):-9999;
   u.stars.value=+stars;u.glow.value=glow;
   const active=local.settlements.find(s=>!s.ruin);
   u.lit.value=active?.brightness||0;
@@ -202,9 +298,18 @@ export class SurfaceRenderer{
    failed=true;console.error(gl.getProgramInfoLog(program),gl.getShaderInfoLog(vs),gl.getShaderInfoLog(fs));
   };
   try{
-   this.shadowPass(local);
+   this.plumes.visible=false;
+   const inView=this.townInView();
+   this.shadowPass(local,inView);
+   if(this.town)this.town.visible=inView;
+   if(this.service){
+    this.service.visible=inView&&!!u.lit.value;
+    this.service.rotation.y=(u.time.value*10.1)%(2*Math.PI);
+   }
+   if(field.type===1)this.reflectCoast(quality);
+   this.plumes.visible=inView&&quality!=='eco'&&(damage>0?!!this.town?.geometry.userData.impacts:!!this.service?.visible);
    this.wind.visible=quality!=='eco'&&(u.ice.value>.32||u.heat.value>.28);
-   r.render(this.scene,this.cam);
+   if(moving&&this.resolution<1)this.drawMoving();else r.render(this.scene,this.cam);
    if(failed)throw new Error('Surface shader compilation failed');
    ctx.drawImage(host.canvas,0,0,w,h);
   }finally{r.debug.onShaderError=previous;}

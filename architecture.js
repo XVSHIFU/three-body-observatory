@@ -15,14 +15,15 @@ function finish(p,n,tag,idx){
 }
 export function basin(field,quality){
  const p=[],idx=[],tags=[];
- const cols={high:736,balanced:512,eco:320}[quality];
- const rows={high:252,balanced:180,eco:126}[quality];
+ const cols={high:672,balanced:416,eco:256}[quality];
+ const rows={high:232,balanced:160,eco:108}[quality];
  // More samples at the feet of the observer. Closing the circle with the
  // first column (instead of duplicating it) keeps lighting seamless.
- let closeCount;
+ let closeCount,nearCount;
  for(let i=0;i<=rows;i++){
   const s=i/rows,r=4.5*(Math.pow(951,s)-1);
-  if(r<230)closeCount=idx.length;
+  if(r<57)closeCount=idx.length;
+  if(r<26)nearCount=idx.length;
   for(let j=0;j<cols;j++){
    const a=j*tau/cols,x=r*Math.sin(a),z=-r*Math.cos(a);
    p.push(x,field.height(x,z),z);tags.push(0,1);
@@ -33,7 +34,17 @@ export function basin(field,quality){
   }
  }
  const g=finish(p,null,tags,idx);
- g.userData.shadowCount=closeCount;
+ // Shadows only need the near field. Reuse the same vertex positions but
+ // traverse the surface on a sparser grid for the distant casters.
+ const depth=[],stride=2;
+ for(let i=stride;i*cols*6<=closeCount;i+=stride){
+  for(let j=0;j<cols;j+=stride){
+   const a=(i-stride)*cols+j,b=(i-stride)*cols+(j+stride)%cols;
+   depth.push(a,b,a+stride*cols,b,b+stride*cols,a+stride*cols);
+  }
+ }
+ g.userData.shadowIndex=new T.BufferAttribute(new (p.length/3>65535?Uint32Array:Uint16Array)(depth),1);
+ g.userData.nearCount=nearCount;
  return g;
 }
 
@@ -41,11 +52,22 @@ export function basin(field,quality){
 class Builder{
  constructor(field,key){
   this.p=[];this.n=[];this.tag=[];this.idx=[];this.origin=new V();this.axis=new T.Quaternion();
-  this.cache=new Map();this.field=field;this.key=key;
+  this.cache=new Map();this.field=field;this.key=key;this.blocks=[];this.role=0;this.dust=[];
  }
  rand(){return this.field.hash(++this.key);}
  anchor(x,y,z,heading=0){
   this.origin.set(x,y,z);this.axis.setFromAxisAngle(new V(0,1,0),-heading);
+ }
+ // A block shares one foundation, event time and direction of fall. Keep
+ // these spans compact until the actual disaster sequence needs them.
+ block(x,z,delay,wide=false){
+  if(!this.role)return;
+  const v=new V(x,0,z).applyQuaternion(this.axis).add(this.origin);
+  this.blocks.push([this.p.length/3,v.x,v.z,delay,this.role*(wide?2:1)]);
+ }
+ endBlock(){
+  if(this.role)this.blocks.push([this.p.length/3,0,0,0,0]);
+  this.role=0;
  }
  emit(g,pos,scale,rotation,material,tone=1){
   const offset=this.p.length/3;
@@ -94,7 +116,19 @@ class Builder{
  }
  build(){
   for(const g of this.cache.values())g.dispose();
-  return finish(this.p,this.n,this.tag,this.idx);
+  const geo=finish(this.p,this.n,this.tag,this.idx);
+  if(this.blocks.length){
+   const attr=new Float32Array(this.p.length/3*4);
+   this.blocks.forEach(([start,x,z,delay,role],k)=>{
+    if(!role)return;
+    const end=this.blocks[k+1][0];
+    for(let i=start;i<end;i++){
+     attr[i*4]=x;attr[i*4+1]=z;attr[i*4+2]=delay;attr[i*4+3]=role;
+    }
+   });
+   geo.setAttribute('foundation',new T.BufferAttribute(attr,4));
+  }
+  return geo;
  }
 }
 
@@ -107,13 +141,26 @@ export function station(field,quality){
   b.rubble(x,field.height(x,z)-scale*.15,z,scale,.54+b.rand()*.7);
  }
  b.key=field.seed*1789+8124;
- for(let i=0;i<42;i++){
+ for(let i=0;i<(field.type===2?74:40);i++){
   const a=b.rand()*tau,d=191+b.rand()*138,x=Math.sin(a)*d,z=-Math.cos(a)*d,y=field.height(x,z);
   const extent=3+9*b.rand();
   b.rubble(x,y-.34*extent,z,extent,.79);
-  if(i%4===1){
+  if(field.type===3){
+   // Overlapping blue ice blades, rooted below the crust.
+   for(let k=0;k<5;k++){
+    const size=(.4+b.rand()*.94)*extent;
+    b.cylinder(x+4*k,y+size*.33,z+.8*k,size*.79,size*2.57,12,.095,5,[.3,a,.35],.83+b.rand()*.3);
+   }
+  }else if(field.type===2&&i%3===0){
+   const h=extent*(2.65+3.33*b.rand());
    for(let k=0;k<4;k++){
-    const size=extent*(.43+b.rand()*.9);
+    const size=extent*(1.86-k*.31);
+    b.cylinder(x,y+h*(k*.24+.025),z,size,h*.34,rock,.84,8,[0,a,0],.84+.15*(k%2));
+   }
+   b.cylinder(x,y+h*.92,z,extent*1.17,h*.092,rock,.94,8,[0,a,0],1.23);
+  }else if(i%4===1){
+   for(let k=0;k<4;k++){
+    const size=extent*(.43+b.rand()*.9)*(field.type===1?.42:1);
     b.cylinder(x+3*k,y+size*.35,z+k,extent*.62,size*2,rock,.55,6,[.12,a,-.16],.82);
    }
   }
@@ -205,6 +252,7 @@ function precinct(b,r,ruin,stage){
  for(let j=0;j<count;j++){
   const a=tau*j/count,dx=Math.sin(a),dz=Math.cos(a);
   const side=r*.134;
+  b.block(dx*r,dz*r,.41+.34*b.field.hash(640+j));
   if(j%8===0){
    for(const k of [-1,1]){
     const h=ruin?1.9:stage>0?6.9:3.9;
@@ -215,6 +263,8 @@ function precinct(b,r,ruin,stage){
     const h=stage>0?5.3:3.1;
     b.box(dx*r,h,dz*r,6.15,1.24,3.5,ceramic,a);
     b.box(dx*r,h-.64,dz*r,5,.16,3.87,lamp,a);
+    // The gate slides into the sill, with its top edge just under the lintel.
+    if(stage>0)b.box(dx*r,2.8,dz*r,4.1,3.6,.62,13,a);
    }
   }else{
    const h=ruin?1.3*b.rand():stage===0?1.5:2.9;
@@ -232,6 +282,7 @@ function town(b,site){
  const d=119+owner%3*7,x=d*Math.sin(bearing),z=-d*Math.cos(bearing),level=-18.15;
  b.key=owner*15371+b.field.seed*173;
  b.anchor(x,level,z,bearing);
+ b.block(0,0,.73);
  citadel(b,stage,ruin);
  const districts=stage===0?2:Math.min(6,stage+3);
  const span=stage===0?25:22+districts*7.3;
@@ -247,6 +298,11 @@ function town(b,site){
    const dx=r*Math.sin(a),dz=r*Math.cos(a);
    const h=(2.6+(stage+1)*4.32*b.rand()**2.53)*(1.28-.88*j/districts),size=1.79+b.rand()*1.18;
    const type=b.rand(),tone=.66+b.rand()*.62;
+   b.block(dx,dz,.025+.674*b.field.hash(i+301*j+owner*1169));
+   if(b.role===1){
+    const [,x,z,delay]=b.blocks.at(-1);
+    b.dust.push(x,delay,z);
+   }
    if(ruin){
     const broken=1.3+h*.44;
     b.box(dx,broken*.5-1.2,dz,2.2,broken+2.41,size,rock,[type*.69,a,-.16],tone);
@@ -257,7 +313,18 @@ function town(b,site){
     b.dome(dx,1.87,dz,size*1.21,size*.82,ceramic);
     b.cylinder(dx,1.86,dz,size*1.26,.128,lamp,1,10);
     b.cylinder(dx,2+size*.68,dz,size*.56,.24,steel,1,8);
-   }else if(type<.51||j===districts-1){
+   }else if(type<.38&&stage>=2){
+    // A shaded atrium, with a ceramic louvre on either side of the glass.
+    const high=6+h*.74;
+    b.box(dx,high*.5-1.5,dz,4.41,high+3,3.77,windows,a,tone);
+    for(const k of [-1,1]){
+     const ox=2.45*k*Math.cos(a),oz=-2.45*k*Math.sin(a);
+     b.box(dx+ox,high*.48,dz+oz,.54,high+1.6,4.52,ceramic,a);
+     b.box(dx+ox+.4*Math.sin(a),high*.73,dz+oz+.4*Math.cos(a),.68,.23,4.4,lens,a);
+    }
+    b.box(dx,high+.34,dz,5.1,.62,4.4,brass,a);
+    b.dome(dx,high+.56,dz,1.83,1.23,steel);
+   }else if(type<.55||j===districts-1){
     const top=Math.min(h,9.1);
     b.box(dx,top*.5-1.55,dz,5.84,top+3.1,4.93,windows,a,tone);
     b.box(dx,top+.18,dz,6.18,.53,5.43,ceramic,a);
@@ -286,6 +353,7 @@ function town(b,site){
  }
  for(let j=0;j<6;j++){
   const a=tau*j/6,dx=Math.sin(a),dz=Math.cos(a);
+  b.block(dx*span,dz*span,.56+.17*b.field.hash(345+j),true);
   const length=span+(ruin?3:13);
   b.box(dx*length*.5,-1.5,dz*length*.5,3.76,4.8,length,stone,a);
   b.box(dx*length*.5,1.,dz*length*.5,3.57,.19,length,dark,a);
@@ -323,6 +391,7 @@ function town(b,site){
    }
   }
  }
+ b.block(0,0,.21);
  if(ruin){
   for(let i=0;i<135;i++){
    const a=b.rand()*tau,r=span*(.19+b.rand()*.92);
@@ -331,9 +400,24 @@ function town(b,site){
   return;
  }
  if(stage<2)return;
+ // The elevated line passes across the six entrance bridges on piers.
+ const rail=span+2.92;
+ b.block(0,0,.59,true);
+ for(const [y,width,m] of [[5.72,.53,steel],[6.21,.19,brass],[5.58,.15,lens]]){
+  b.ring(0,y,0,rail+(m===lens?.54:0),width,m);
+ }
+ for(let k=0;k<36;k++){
+  if(k%6===0)continue;
+  const a=k*tau/36,x=Math.sin(a)*rail,z=Math.cos(a)*rail;
+  b.block(x,z,.53+.11*b.field.hash(k));
+  b.box(x,1.23,z,.49,9.1,.98,steel,a);
+  b.box(x,4.97,z,1.93,.4,1.64,brass,a);
+ }
+
  // Paired air intakes, with covered access ways into the inner precinct.
  for(const side of [-1,1]){
   const x=side*30;
+  b.block(x,0,.52,true);
   b.cylinder(x,6,0,3.78,18,steel,.68,8);
   b.cylinder(x,14,0,3,7,windows,.88,8);
   b.cylinder(x,17.4,0,2.92,.53,brass,1,8);
@@ -347,7 +431,19 @@ function town(b,site){
 
 export function sites(field,local){
  const b=new Builder(field,741);
- for(const townInfo of local.settlements)town(b,townInfo);
+ for(const info of local.settlements){
+  if(field.type===1){
+   // The city sits on a low artificial island. It survives the buildings.
+   const {owner,stage,bearing}=info,d=119+owner%3*7;
+   const r=stage===0?25:22+Math.min(6,stage+3)*7.3;
+   b.anchor(d*Math.sin(bearing),-18.15,-d*Math.cos(bearing),bearing);
+   b.cylinder(0,-3,0,r+2.3,6.05,stone,.975,72);
+  }
+  if(!info.ruin&&local.conditions.damage>0){
+   b.role=1;town(b,info);
+   b.role=-1;town(b,{...info,ruin:true});b.endBlock();
+  }else town(b,info);
+ }
  for(const f of local.facilities){
   const d=73,az=f.bearing;
   b.anchor(d*Math.sin(az),-18,-d*Math.cos(az),az);
@@ -366,5 +462,22 @@ export function sites(field,local){
    for(let i=-1;i<2;i++)b.cylinder(4*i,9,-3,.81,20+4*i,steel,.44,6);
   }
  }
- return b.idx.length?b.build():null;
+ if(!b.idx.length)return null;
+ const geo=b.build();
+ if(b.dust.length)geo.userData.impacts=b.dust;
+ return geo;
+}
+
+// Cars share a single rigid transform, independently of the static buildings.
+export function transit(field,stage){
+ const b=new Builder(field,384),r=22+Math.min(6,stage+3)*7.3+2.92;
+ for(let j=0;j<3;j++)for(let i=0;i<4;i++){
+  const a=j*tau/3+i*4.02/r;
+  const x=Math.sin(a)*r,z=Math.cos(a)*r;
+  b.box(x,6.98,z,3.82,1.37,1.74,ceramic,a);
+  b.box(x,7.17,z,3.44,.69,1.81,j===0?lens:lamp,a);
+  b.box(x,7.71,z,3.52,.22,1.6,steel,a);
+  if(i===3)b.box(x+1.94*Math.cos(a),6.9,z-1.94*Math.sin(a),.19,.43,1.21,lens,a);
+ }
+ return b.build();
 }

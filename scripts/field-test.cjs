@@ -56,6 +56,39 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
    assert.ok(test&&test.triangles>50000&&test.depth&&test.visible,JSON.stringify(test));
    assert.equal((test.fraction*100).toFixed(1),'99.5');assert.equal(test.warm,1);
   }
+  const scrub=async n=>{
+   await p.locator('#scrub').evaluate((el,value)=>{
+    el.value=value;el.dispatchEvent(new Event('input'));
+   },n);
+   await paint();
+  };
+  await click('#sequence');await scrub(580);
+  assert.deepEqual(await p.evaluate(()=>[review.segment.start,review.segment.end,review.playing]),[7.558,7.7886,false]);
+  assert.match(await p.innerText('#siteRecord'),/街区受损/);
+  await click('#speedButton');await click('#rates button:first-child');
+  assert.equal(await p.evaluate(()=>reviewSpeed(review)),5);
+  if(!process.env.NOGL){
+   assert.equal(await p.inputValue('#scrub'),'580');
+   const progress=await p.evaluate(()=>[terrainView.u.damage.value,terrainView.plumes.visible,terrainView.town.visible,terrainView.town.geometry.hasAttribute('foundation')]);
+   assert.ok(progress[0]>.5&&progress[0]<.7);
+   assert.deepEqual(progress.slice(1),[true,true,true]);
+   await scrub(680);assert.ok(await p.evaluate(()=>terrainView.u.damage.value)>progress[0]);
+   await scrub(580);assert.equal(await p.evaluate(()=>terrainView.u.damage.value),progress[0]);
+   const moving=await p.evaluate(()=>{
+    // Exercise the reduced-cost moving pass and the full detail pause.
+    const r=terrainView,scale=r.resolution;
+    r.resolution=.75;review.playing=true;
+    try{
+     paintLand(ctx,review.view,w,h,siteLatitude,stationAz,stationTilt,stationZoom,siteLongitude,true);
+     const size=r.preview?.width;
+     return [size===r.host.canvas.width,r.renderer.getRenderTarget()===null,!terrainFailed];
+    }finally{r.resolution=scale;review.playing=false;canvasDirty=true;}
+   });
+   assert.deepEqual(moving,[true,true,true]);await paint();
+   assert.ok(await p.evaluate(()=>terrainView.preview.width<terrainView.host.canvas.width));
+  }
+  await scrub(1000);await at(7.7886);
+  await click('#skyView');assert.equal(await p.evaluate(()=>!!review.segment),false);
   await click('#reviewScience');assert.match(await p.innerText('#researchDetails'),/12.8/);
   await click('#peakLight');await at(7.626);
   await click('#peakTemp');await at(7.6388);await shot('peaks');
@@ -75,8 +108,36 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
     sameCity??=site[1];assert.deepEqual(site,[false,sameCity,id==='awaken']);
    }
   }
+  await click('#dormant');await click('#sequence');await scrub(500);
+  assert.match(await p.innerText('#siteRecord'),/防护闸闭合/);
+  if(!process.env.NOGL){
+   const train=()=>p.evaluate(()=>terrainView.service.rotation.y);
+   const angle=await train();
+   await scrub(575);assert.notEqual(await train(),angle);
+   await scrub(500);assert.equal(await train(),angle);
+   assert.ok(await p.evaluate(()=>terrainView.service.visible&&terrainView.u.shutters.value>.4&&terrainView.u.shutters.value<.7));
+  }
+  await scrub(1000);
+  if(!process.env.NOGL)assert.ok(await p.evaluate(()=>!terrainView.service.visible&&!terrainView.plumes.visible));
+  await click('#sequence');assert.equal(await p.evaluate(()=>!!review.segment),false);
   await p.evaluate(()=>jumpReview(winterFrames.reduce((a,b)=>a.temperature<b.temperature?a:b).t));await shot('cold');
   await click('#backLive');assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
+  await click('#landNow');
+  await p.selectOption('#destination','city1');
+  for(const site of ['1','2','3']){
+   await p.selectOption('#regionSite',site);await paint();
+   assert.equal(await p.inputValue('#destination'),'city1');
+   if(!process.env.NOGL){
+    assert.equal(await p.evaluate(()=>terrainView.u.terrain.value),+site);
+    if(site==='1')assert.ok(await p.evaluate(()=>terrainView.u.reflection.value?.isRenderTargetTexture));
+   }
+  }
+  await click('#archiveNow');await click('#playCase');await click('#skyView');
+  assert.equal(await p.inputValue('#regionSite'),'0');
+  await click('#backLive');assert.equal(await p.inputValue('#regionSite'),'3');
+  assert.equal(await p.inputValue('#destination'),'city1');
+  assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
+  await p.selectOption('#regionSite','0');await click('#orbitNow');
   await click('[data-mode=science]');await click('#caseChart');await at(7.6388);
   await shot('peakOrbit');await click('#peakLight');await at(7.626);
   await click('#backLive');await click('[data-mode=quiet]');

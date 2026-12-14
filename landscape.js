@@ -74,11 +74,22 @@ function orbitBadge(g,q,r,c,s){
  g.fillStyle=platform.condition>0?'#ffe9ae':'#888';g.fillRect(-3,-3,6,6);g.restore();
 }
 // The horizon mask and the panorama share exactly the same terrain profile.
-function ridgeAt(angle,layer){
+function ridgeAt(angle,layer,site){
+ if(site){
+  const position=(angle/(2*Math.PI)%1+1)%1*360;
+  const k=Math.floor(position);
+  const profile=site.skyline??=Array.from({length:360},(_,i)=>site.horizon(i*Math.PI/180)*panoramaScale);
+  const rim=profile[k]+(profile[(k+1)%360]-profile[k])*(position-k);
+  if(!layer)return rim;
+  const offset=site.hash(site.seed+layer*47)*6.28+angle;
+  const ridge=spaceNoise(Math.cos(offset)*12,Math.sin(offset)*12);
+  return rim*(1-.185*layer)-layer*.009-(site.type===2?Math.round(ridge*5)/5:ridge)*.032;
+ }
  const u=Math.cos(angle),v=Math.sin(angle);
  let n=0;
  for(let f=1;f<=32;f*=2)n+=(spaceNoise(u*3*f+31*layer,v*3*f)-.35)/Math.pow(f,.89);
- return Math.max(.02,n+.24)*(.21-layer*.042)-layer*.03;
+ const y=Math.max(.02,n+.24)*(.21-layer*.042);
+ return y-layer*.03;
 }
 function stationDial(g,x,y,r,sun,az){
  g.save();g.translate(x,y);g.scale(1,.28);
@@ -104,11 +115,25 @@ const panoramaScale=.56*.92/(Math.PI/2);
 const wrapBearing=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const stationBearing=owner=>wrapBearing(1.48+(owner-1)*2.3999632297);
 const stationDegrees=angle=>((Math.round(angle*180/Math.PI)%360)+360)%360;
+// Visual response, evaluated from the sample itself. There is no running
+// weather or damage accumulator to carry across a seek, load or camera cut.
+function surfaceConditions(c,site){
+ const k=c.climate,t=k.temperature;
+ const sat=x=>Math.min(1,Math.max(0,x));
+ const frost=sat((2-t+Math.max(0,Math.abs(site.lat)-45)*3.55)/68);
+ const heat=sat((t-72)/283);
+ const margin=Math.min(t+50,70-t);
+ const shutters=k.bodyState==='脱水'?1:sat(1-margin/9);
+ // A new settlement can start with very little reserve. Low reserve alone
+ // is not evidence that its structures have been damaged by the climate.
+ const exposed=c.alive&&k.bodyState==='脱水'&&(c.eco.phase==='地下避难'||t>120||t< -110);
+ const damage=exposed?sat((90-c.eco.health)/70):0;
+ return {heat,frost,shutters,damage};
+}
 function stationState(s,lat,lon=0){
- const relief=stationTerrain.get(s.seed);
- const simple=typeof window!=='undefined'&&(!bodyRenderer?.available||terrainFailed);
+ const relief=stationTerrain.get(s.seed,lat,lon);
  const all=skyAt(s,lat,lon).map(light=>{
-  const mask=simple?Math.max(0,...[0,1,2,3].map(i=>ridgeAt(light.az,i)))/panoramaScale:relief.horizon(light.az);
+  const mask=relief.horizon(light.az);
   return {...light,mask,above:light.alt>mask};
  });
  const direct=all.filter(l=>l.above);
@@ -117,7 +142,7 @@ function stationState(s,lat,lon=0){
  const settlements=(c.sites||landscapeData.siteHistory(c)).map(([owner,stage])=>({owner,stage,bearing:stationBearing(owner),brightness:0,ruin:true}));
  if(c.alive)settlements.unshift({owner:c.number,stage:c.story.stage,bearing:stationBearing(c.number),brightness:illumination,ruin:false});
  const facilities=Object.entries(c.engineering?.facilities||{}).map(([id,f])=>({id,bearing:({refuge:-1.6,power:-1.23,watch:-.94,voyage:-.55,orbit:-.22})[id],condition:f.condition,built:f.built}));
- return {all,direct,sum,settlements,facilities,sun:Math.min(1,Math.sqrt(sum)*.86)};
+ return {field:relief,conditions:surfaceConditions(c,relief),all,direct,sum,settlements,facilities,sun:Math.min(1,Math.sqrt(sum)*.86)};
 }
 function stationShadow(l,ph,bearing){
  const len=Math.min(4*ph,ph/Math.tan(l.alt));
@@ -130,19 +155,20 @@ function landGradient(g,y,stop,low,high){
 }
 // Cache the invariant angular profile. Climate only changes reflected light and snow cover.
 let reliefCache;
-function reliefProfiles(w,bearing,zoom){
- const key=[w,bearing,zoom].join('/');
+function reliefProfiles(w,bearing,zoom,site){
+ const key=[w,bearing,zoom,site.key].join('/');
  if(reliefCache?.key===key)return reliefCache.layers;
- const layers=[0,1,2,3].map(i=>Array.from({length:Math.ceil(w/2)+1},(_,x)=>ridgeAt(bearing+2*Math.PI/zoom*(2*x/w-.5),i)));
+ const layers=[0,1,2,3].map(i=>Array.from({length:Math.ceil(w/2)+1},(_,x)=>ridgeAt(bearing+2*Math.PI/zoom*(2*x/w-.5),i,site)));
  reliefCache={key,layers};return layers;
 }
-function paintRelief(g,w,h,bearing,zoom,horizon,sun,frozen,hot,phase){
- const profiles=reliefProfiles(w,bearing,zoom);
+function paintRelief(g,w,h,bearing,zoom,horizon,sun,frozen,hot,phase,site){
+ const profiles=reliefProfiles(w,bearing,zoom,site);
  for(let layer=0;layer<4;layer++){
   const ridge=profiles[layer];
   const strength=(.17+.83*sun)*(1-layer*.17);
-  const high=groundColor(7+strength*(105+90*hot+62*frozen),15+strength*(106+62*frozen-35*hot),28+strength*(114+65*frozen-64*hot));
-  const low=groundColor(9+strength*(138+65*hot+41*frozen),16+strength*(119+49*frozen-42*hot),26+strength*(111+74*frozen-58*hot));
+  const rust=site.type===2?1:0,coast=site.type===1?1:0;
+  const high=groundColor(7+strength*(105+90*hot+62*frozen+91*rust),15+strength*(106+62*frozen-35*hot+25*coast),28+strength*(114+65*frozen-64*hot-42*rust+43*coast));
+  const low=groundColor(9+strength*(138+65*hot+41*frozen+84*rust),16+strength*(119+49*frozen-42*hot+25*coast),26+strength*(111+74*frozen-58*hot-64*rust+38*coast));
   const y=(x)=>horizon-ridge[x]*h*zoom;
   const path=new Path2D();path.moveTo(0,horizon+h);
   for(let x=0;x<ridge.length;x++)path.lineTo(x*2,y(x));
@@ -178,17 +204,22 @@ function paintRelief(g,w,h,bearing,zoom,horizon,sun,frozen,hot,phase){
   g.restore();
  }
 }
-function paintSites(g,local,w,h,bearing,field,line,zoom){
+function paintSites(g,local,w,h,bearing,field,line,zoom,time){
  const project=az=>w/2+wrapBearing(az-bearing)*w/field;
  for(const town of local.settlements){
-  const scale=Math.min(2,zoom),length=28+town.stage*17;
+  const scale=Math.min(3,zoom*zoom),length=28+town.stage*17;
+  const centre=project(town.bearing),span=(.36+town.stage*.068)*w/field;
+  const ruin=town.ruin?1:local.conditions.damage;
+  const active=town.brightness>0;
+  g.fillStyle='#111c25';g.beginPath();g.ellipse(centre,line,span,span*.049,0,0,2*Math.PI);g.fill();
   const light=town.brightness*(1-.83*local.sun);
   const base=town.owner*19000;
   for(let i=0;i<length;i++){
    const angle=town.bearing+(obsHash(base+i*7+9)-.5)*(.69+town.stage*.13);
    const x=project(angle);if(x< -20||x>w+20)continue;
-   const radius=(1.6+obsHash(base+i+250)*6)*scale;
-   const height=h*scale*(.004+(.022+town.stage*.012)*obsHash(base+i+310))*(town.ruin?.15+.56*obsHash(base+i+31):1);
+   const radius=Math.min(w/84,1.6+obsHash(base+i+250)*6)*scale;
+   const fall=town.ruin?1:Math.min(1,Math.max(0,(local.conditions.damage-.78*obsHash(base+i))/.22));
+   const height=h*scale*(.004+(.022+town.stage*.012)*obsHash(base+i+310))*(1-fall*(.85-.48*obsHash(base+i+31)));
    g.fillStyle=town.ruin?'#222632':'#121e2c';g.fillRect(x,line-height,radius,height+2);
    g.fillStyle='#8faabb36';g.fillRect(x,line-height,1,height);
    if(town.ruin){g.fillStyle='#0e1522';g.fillRect(x,line-height-2,radius*obsHash(i+93),4);continue;}
@@ -198,6 +229,24 @@ function paintSites(g,local,w,h,bearing,field,line,zoom){
     for(let row=1;row<height/4;row++)if(obsHash(i*193+row+base)<light*.9)g.fillRect(x+1,line-row*4,Math.min(2,radius*.5),1.4);
    }
   }
+  // Even a 2D context can show the landmark and the occupied rail line.
+  const r=Math.min(span*.32,h*scale*.054);
+  g.save();g.translate(centre,line);
+  g.strokeStyle=active?'#f0b571':'#6b5040';g.lineWidth=Math.max(1,r*.045);
+  for(const width of [.43,1]){
+   g.beginPath();g.ellipse(0,-r*(1.31-ruin*.76),r*width,r,-.18,Math.PI*(1+ruin),3*Math.PI);g.stroke();
+  }
+  g.fillStyle='#101821';g.beginPath();g.moveTo(-r*.24,0);g.lineTo(0,-r*(2.54-ruin*2));g.lineTo(r*.19,0);g.fill();
+  if(town.stage>=2&&ruin<.78){
+   g.strokeStyle=active?'#ec9b45':'#1c242e';g.lineWidth=2;
+   g.beginPath();g.ellipse(0,-span*.007,span,span*.048,0,0,Math.PI);g.stroke();
+   if(active)for(let i=0;i<3;i++){
+    const a=time*10.1+i*2*Math.PI/3;
+    if(Math.sin(a)<0)continue;
+    g.fillStyle='#bff7ff';g.fillRect(span*Math.cos(a)-6,span*(.048*Math.sin(a)-.007)-1.5,12,3);
+   }
+  }
+  g.restore();
  }
  for(const f of local.facilities){
   const x=project(f.bearing),size=h*zoom*.044;
@@ -214,10 +263,10 @@ function paintSites(g,local,w,h,bearing,field,line,zoom){
 let terrainView=null,terrainFailed=false;
 function paintLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false){
  if(bodyRenderer?.available&&!terrainFailed){
-  const field=stationTerrain.get(s.seed);
+  const local=stationState(s,lat,longitude),field=local.field;
   try{
    if(!terrainView)terrainView=new BodyRenderer.SurfaceRenderer(bodyRenderer,field);
-   terrainView.render({ctx:g,field,state:s,local:stationState(s,lat,longitude),w,h,dpr,quality,az:bearing,tilt,zoom,framed,labels:showLabels,stars:showStars,glow,clean,moving:pointers.size>0||(review?review.playing:!stopped())});
+   terrainView.render({ctx:g,field,state:s,local,w,h,dpr,quality,az:bearing,tilt,zoom,framed,labels:showLabels,stars:showStars,glow,clean,clock:review?.view===s?review.t:s.t,moving:pointers.size>0||(review?review.playing:!stopped())});
    return;
   }catch(e){
    terrainFailed=true;
@@ -232,13 +281,14 @@ function paintSimpleLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false)
  const compact=framed&&w<=860&&w<=h;
  const height=compact?h*.47:h;
  const horizon=(compact?h*(h<715?.195:.207):0)+height*(.56+.12*tilt),unit=Math.min(height*.38,w*.34)*zoom;
- const frozen=Math.max(0,Math.min(1,(4-T)/68)),hot=Math.max(0,Math.min(1,(T-62)/195));
+ const frozen=local.conditions.frost,hot=Math.max(0,Math.min(1,(T-62)/195));
  const sky=g.createLinearGradient(0,0,0,horizon+10);
  sky.addColorStop(0,groundColor(3+sun*(16+hot*88),7+sun*34,17+sun*(61-hot*42)));
  sky.addColorStop(.68,groundColor(11+sun*(51+155*hot),22+sun*(78-32*hot),42+sun*(90-101*hot)));
  sky.addColorStop(1,groundColor(37+sun*212,60+sun*(153-89*hot),79+sun*(100-146*hot)));
  g.fillStyle=sky;g.fillRect(0,0,w,h);
  const field=Math.PI*2/zoom;
+ const sea=local.field.type===1&&T<120;
  if(showStars){
   g.save();g.fillStyle='#f7f4ef';g.globalAlpha=.72-.65*sun;
   for(let i=1;i<1150;i++){const x=w/2+wrapBearing(obsHash(i)*Math.PI*2-bearing)*w/field;
@@ -259,16 +309,29 @@ function paintSimpleLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false)
    if(l.faint){g.fillRect(x-6,y-.45,12,.9);g.fillRect(x-.45,y-6,.9,12);}
    if(showLabels){g.font='16px Georgia';g.fillText(names[l.id]+(l.faint?'  飞星':''),x+radius+8,y-4);}
  }
- paintRelief(g,w,height,bearing,zoom,horizon,sun,frozen,hot,s.t);
+ paintRelief(g,w,height,bearing,zoom,horizon,sun,frozen,hot,s.t,local.field);
  const line=horizon+height*.086;
- g.fillStyle=landGradient(g,line,h,groundColor(16+sun*(105+80*frozen+69*hot),24+sun*(85+107*frozen-39*hot),34+sun*(67+128*frozen-55*hot)),'#070c13');
+ const base=sea?groundColor(11+sun*26+frozen*99,52+sun*107+frozen*53,70+sun*113+frozen*44):groundColor(16+sun*(105+80*frozen+69*hot),24+sun*(85+107*frozen-39*hot),34+sun*(67+128*frozen-55*hot));
+ g.fillStyle=landGradient(g,line,h,base,sea?'#082333':'#070c13');
  g.fillRect(0,line,w,h-line);
  for(let i=0;i<1600;i++){
   const z=obsHash(i*13+215),x=w/2+wrapBearing(obsHash(i*5+912)*6.28318-bearing)*w/field,y=line+(h-line)*z*z;
   g.fillStyle=i%2?'#06061542':'#f5d2ba19';g.fillRect(x,y,1+obsHash(i)*z*17,.5+z);
  }
- paintSites(g,local,w,height,bearing,field,line,zoom);
- const px=w*.5,py=line+height*.032,ph=height*.159,sw=Math.max(6,ph*.065);
+ const clock=review?.view===s?review.t:s.t;
+ paintSites(g,local,w,height,bearing,field,line,zoom,clock);
+ if(sea&&frozen<.84){
+  const px=g.canvas.width/w;
+  g.save();g.translate(0,line);g.scale(1,-.7);g.globalAlpha=.42*(1-frozen);
+  g.drawImage(g.canvas,0,0,g.canvas.width,line*px,0,-line,w,line);g.restore();
+  for(let i=0;i<560;i++){
+   const z=obsHash(i*13+204),y=line+(h-line)*z*z;
+   g.fillStyle=i%2?'#06151d38':'#d1f4ff26';
+   g.fillRect(obsHash(i*5+312)*w+3*Math.sin(y*2+clock*23),y,obsHash(i)*z*35+1,.5+z);
+  }
+ }
+ const px=w*.5,py=line+height*(.032+Math.max(0,zoom-1)*1.45),ph=height*.159,sw=Math.max(6,ph*.065);
+ if(py-ph>h||compact&&zoom>=1.4)return;
  stationDial(g,px,py,Math.min(.26*w,ph*1.33),sun,bearing);
  for(const l of direct){
    const [dx,dy]=stationShadow(l,ph,bearing);
@@ -281,4 +344,4 @@ function paintSimpleLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false)
  g.fillStyle='#dcb77a';g.fillRect(px-sw,py-ph+5,sw*2,2);g.fillRect(px-sw,py-ph+9,sw*2,1);
  for(let i=1;i<12;i++)g.fillRect(px,py-ph+13+i*(ph-24)/12,sw*.46,1);
 }
-if(typeof module!=='undefined')module.exports={skyAt,stationState,stationShadow,stationBearing,ridgeAt};
+if(typeof module!=='undefined')module.exports={skyAt,stationState,stationShadow,stationBearing,ridgeAt,surfaceConditions};

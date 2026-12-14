@@ -11,7 +11,10 @@ function stationList(s){
 function pointAtSite(id,manual=true){
  const {targets}=stationList(review?.view||state),where=targets.find(x=>x.id===id);
  if(manual)userCamera();
- stationAz=where?where.az+.18:1.13;stationZoom=where?1.48:1;stationTilt=where?-.166:0;
+ stationAz=where?where.az+(w<=860&&h>w?0:.18):1.13;
+ stationZoom=where?1.48:1;
+ // A slightly higher coastal view leaves space for the sun above the bay.
+ stationTilt=where?(stationTerrain.location(0,siteLatitude,siteLongitude).type===1&&w>h?-.067:-.166):0;
  $('destination').value=where?id:'';stationReadings(review?.view||state);canvasDirty=true;
 }
 function stationReadings(s){
@@ -23,10 +26,19 @@ function stationReadings(s){
   if(targets.some(x=>x.id===prior))$('destination').value=prior;
  }
  const selected=targets.find(x=>x.id===$('destination').value);
- setText('siteRecord',selected?.info||'');
+ const {shutters,damage}=local.conditions;
+ const city=selected&&selected.id==='city'+s.civilization.number&&s.civilization.alive;
+ const status=damage>0?'街区受损 · 生存余量 '+s.civilization.eco.health.toFixed(1):s.civilization.climate.bodyState==='脱水'?'已封仓 · 地面熄灯':shutters>.08?'防护闸闭合 '+Math.round(shutters*100)+'%':'聚落在运转';
+ setText('siteRecord',city?status:selected?.info||'');
  $('destination').disabled=!targets.length;
  const lat=siteLatitude,lon=Math.round(siteLongitude*180/Math.PI);
- setText('stationLabel','地表观测台   ·   '+Math.abs(lat)+'°'+(lat<0?'S':'N')+'  '+Math.abs(lon)+'°'+(lon<0?'W':'E')+'   ·   '+local.direct.length+' 颗可见');
+ const place=stationTerrain.places.findIndex(p=>p.lat===lat&&p.lon===lon);
+ const coords=Math.abs(lat)+'°'+(lat<0?'S':'N')+' '+Math.abs(lon)+'°'+(lon<0?'W':'E');
+ const picker=$('regionSite');
+ if(picker.value!==String(place))picker.value=String(place);
+ if(place<0)setText('customRegion',local.field.name+' · 自定');
+ picker.title=local.field.name+' · '+coords+' · '+local.direct.length+' 颗可见';
+ setText('stationLabel',coords+' · '+local.direct.length+' 颗可见');
  local.all.forEach(l=>{
    const button=$('sunList').children[l.id],alt=l.alt*180/Math.PI;
    button.disabled=!l.above;
@@ -36,7 +48,21 @@ function stationReadings(s){
    if(button.textContent!==caption)button.textContent=caption;
  });
 }
+function setRegion(lat,lon){
+ $('latitude').value=lat;$('longitude').value=lon;
+ setLatitude();canvasDirty=true;
+}
 function stationControls(){
+ const picker=$('regionSite');
+ stationTerrain.places.forEach((p,i)=>picker.add(new Option(p.name,String(i))));
+ const custom=new Option('自定地点','-1');custom.hidden=true;custom.id='customRegion';picker.add(custom);
+ picker.onchange=()=>{
+  const place=stationTerrain.places[+picker.value];if(!place)return;
+  userCamera();dissolve();setRegion(place.lat,place.lon);
+  pointAtSite($('destination').value,false);
+  if(review?.demo===true&&review.view.t===7.6388&&!$('destination').value)frameSuns(review.view);
+  prefs();
+ };
  $('destination').onchange=e=>pointAtSite(e.target.value);
  $('panorama').onclick=()=>pointAtSite('');
  for(let i=0;i<3;i++){
@@ -92,7 +118,7 @@ function filmEvent(e){
 function updateFilm(now){
  if(mode!=='film'||dual||reduced||!state||!$('panel').hidden){$('filmCue').hidden=true;return;}
  const manual=now<manualUntil;
- if(!manual&&review?.demo===true&&review.playing){
+ if(!manual&&review?.demo===true&&review.playing&&!review.segment){
   const t=review.t;
   const shot=t<7.30?['orbit','三颗恒星的轨道']:t<7.51?['planet','脱水与避难']:t<7.58?['1','巨日凌空 · 恒星 β']:t<7.73?['land','三日同天 · 地表升温','sky']:t<7.7886?['planet','天象消退 · 高温持续']:t<9.6518?['land','第 1 号文明旧址','city1']:['land','幸存者重建','city2'];
   if(shot[1]!==filmShot)autoShot(...shot);
@@ -144,12 +170,13 @@ function legacyLine(h){
 let plotWindow=null,plotSerial='';
 function jumpReview(t){
  if(!review){startReview(false,t,true);return;}
- review.playing=false;review.end=review.frames.at(-1).t;
+ review.segment=null;review.playing=false;review.end=review.frames.at(-1).t;
  if(t<review.initial)review.initial=review.frames[0].t;
  seekReview(t);renderReview();
 }
 function toggleChart(show){
  if(!review)return;
+ if(show)review.segment=null;
  review.chart=show;document.body.classList.toggle('chartReview',show);
  $('research').hidden=!show;
  if(show)plotHistory();

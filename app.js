@@ -371,7 +371,7 @@ function animate(now){requestAnimationFrame(animate);const dt=last?Math.min((now
  const interval=1000/Math.min(fps,hostFps);if(now-lastRender<interval-.25)return;const renderDt=lastRender?Math.min((now-lastRender)/1000,.2):0;lastRender=now-((now-lastRender)%interval);
  // Avoid redrawing identical paused frames, particularly on software renderers.
  const still=paused&&!review||review&&!review.playing;
- const stamp=still&&(station||rigReady)&&!pointers.size?[review?.view||state,station,clean,!!review,mode,stationAz,stationTilt,stationZoom,siteLatitude,siteLongitude,scene,yaw,pitch,roll,distance,...target,...freePos,cameraMode,cameraZoom,...cameraPan,bodyScale,frame,showTrails,showLabels,showStars,showPlanet,glow,trailLength,w,h,dpr,quality,bodyRenderer?.available,orbitAutoFrame,orbitDistance]:null;
+ const stamp=still&&(station||rigReady)&&!pointers.size?[review?.view||state,station,station&&review?.t,clean,!!review,mode,stationAz,stationTilt,stationZoom,siteLatitude,siteLongitude,scene,yaw,pitch,roll,distance,...target,...freePos,cameraMode,cameraZoom,...cameraPan,bodyScale,frame,showTrails,showLabels,showStars,showPlanet,glow,trailLength,w,h,dpr,quality,bodyRenderer?.available,orbitAutoFrame,orbitDistance]:null;
  if(!canvasDirty&&stamp&&paintedFrame&&stamp.every((v,i)=>v===paintedFrame[i])&&(station||cameraMode!=='free')){
    if(now-lastUI>300){ui();lastUI=now;}return;
  }

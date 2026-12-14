@@ -33,9 +33,10 @@ if(['900','3000','6000'].includes(displayOptions.limit))$('bufferLimit').value=d
 $('autoSlow').checked=displayOptions.slow===true;
 $('schools').checked=displayOptions.schools===true;
 function cameraHold(){
- return {view:structuredClone(saveEnvelope().view),station,stationAz,stationTilt,stationZoom,destination:$('destination').value,target:[...target],autoOrbit,showPlanet,showTrails,paused};
+ return {view:structuredClone(saveEnvelope().view),lat:siteLatitude,lon:+$('longitude').value,station,stationAz,stationTilt,stationZoom,destination:$('destination').value,target:[...target],autoOrbit,showPlanet,showTrails,paused};
 }
 function cameraReturn(hold){
+ if(review==null&&hold.fromReview)setRegion(hold.lat,hold.lon);
  restoreView(hold.view);target=hold.target;station=hold.station;stationAz=hold.stationAz;stationTilt=hold.stationTilt;stationZoom=hold.stationZoom;
  autoOrbit=hold.autoOrbit;showPlanet=$('showPlanet').checked=hold.showPlanet;showTrails=$('trails').checked=hold.showTrails;
  paused=hold.paused;last=credit=0;rigReady=true;cameraTracking=null;orientationGoal=null;lastInteraction=performance.now();
@@ -118,8 +119,11 @@ function updateReadings(s){
 }
 function drawRail(frames,t,events){
  if(!frames.length)return;
- const start=frames[0].t,end=frames.at(-1).t,span=Math.max(1e-9,end-start);
- const pct=Math.max(0,Math.min(1,(t-start)/span));
+ const start=review?.segment?.start??frames[0].t,end=review?.segment?.end??frames.at(-1).t,span=Math.max(1e-9,end-start);
+ // Keep the handle responsive between archived samples. The time printed
+ // beside it must still match the year of the displayed observations.
+ const cursor=review?.segment?review.t:t;
+ const pct=Math.max(0,Math.min(1,(cursor-start)/span));
  $('scrub').disabled=frames.length<2;
  $('scrub').value=Math.round(pct*1000);$('track').style.width=(pct*100)+'%';
  $('scrub').setAttribute('aria-valuetext',yearsLabel(t)+' 年');
@@ -186,7 +190,7 @@ $('trailNow').onclick=()=>{showTrails=!showTrails;$('trails').checked=showTrails
 $('notice').onclick=()=>$('notice').hidden=true;
 $('latitude').value=Number.isFinite(displayOptions.lat)?displayOptions.lat:28;
 $('longitude').value=Number.isFinite(displayOptions.lon)?displayOptions.lon:0;
-function setLatitude(){siteLatitude=+$('latitude').value;siteLongitude=+$('longitude').value*Math.PI/180;setText('siteInfo','观测纬度 '+siteLatitude+'°，经度 '+$('longitude').value+'°。地表可拖动环视、缩放。太阳视直径按观赏比例放大，自转和地形为示意。');}
+function setLatitude(){siteLatitude=+$('latitude').value;siteLongitude=+$('longitude').value*Math.PI/180;setText('siteInfo',stationTerrain.location(0,siteLatitude,siteLongitude).name+' · 纬度 '+siteLatitude+'°，经度 '+$('longitude').value+'°。经纬度改变地貌与天空，气温取全球模型值。太阳视直径、地表和聚落均为示意。');}
 $('longitude').oninput=$('latitude').oninput=()=>{setLatitude();prefs();};setLatitude();
 for(const key of ['autoSlow','schools','bufferLimit'])$(key).onchange=()=>{prefs();trimFrames();if(!$('autoSlow').checked)slowUntil=0;};
 const paneBlocks=[...document.querySelector('.panel-content').children];
@@ -212,11 +216,11 @@ document.querySelectorAll('[data-anchor]').forEach(b=>b.onclick=()=>{
 $('speedButton').onclick=()=>{
  const box=$('rates');box.hidden=!box.hidden;
  if(box.hidden)return;
- const options=review?[5,15,30,60,120,240,600]:[1,10,50,170,500,1500,'自定义'];
+ const options=review?.segment?[5,10,15,22,30,38,40,60]:review?[5,15,30,60,120,240,600]:[1,10,50,170,500,1500,'自定义'];
  box.replaceChildren(...options.map(n=>{const button=document.createElement('button');button.textContent=typeof n==='number'?n+' 年/秒':n;
- pressing(button,n===(review?review.rate:speed));button.onclick=()=>{
+ pressing(button,n===(review?reviewSpeed(review):speed));button.onclick=()=>{
   box.hidden=true;
-  if(review){review.rate=n;controls();return;}
+  if(review){(review.segment||review).rate=n;controls();return;}
   slowUntil=0;
   if(typeof n==='number'){customSpeed=n;$('speed').value=n===170?'170':'custom';$('speed').onchange();saveSettings();}
   else{$('speed').value='custom';$('speed').onchange();setPanel(true);$('customSpeed').focus();}
@@ -265,6 +269,8 @@ function startReview(demo=false,eventTime=null,manual=false){
   const start=sleep?frames[0].t:demo?7.12:Math.max(frames[0].t,(captured??state.t)-(manual?0:.55));
   const end=sleep?frames.at(-1).t:demo?9.8:Math.min(frames.at(-1).t,(captured??state.t)+(manual?Infinity:.8));
   review={frames,events,base,liveSave:saveEnvelope(),hold:cameraHold(),demo,t:start,rate:sleep?125:demo?38:60,playing:!manual,end,initial:start,at:null};
+  review.hold.fromReview=true;
+  if(demo)setRegion(28,0);
   document.body.classList.add('reviewing');$('review').hidden=false;$('backLive').hidden=false;$('selectionBar').hidden=true;railStamp='';lastEventKey='';
   filmShot='';if(mode==='film')manualUntil=0;
   $('chapters').hidden=!demo||sleep;$('winterChapters').hidden=!sleep;
@@ -289,13 +295,14 @@ function seekReview(t){
  const trace=r.frames.slice(Math.max(0,n-900),n+1);r.trail=trace.map(m=>({p:m.p,planet:m.terminal?null:m.planet,t:m.t}));
  if(f.terminal&&station)toggleStation(false);
 }
-function reviewSpeed(r){if(r.demo===8)return r.rate===125&&r.t>4.8&&r.t<32.2?2800:r.rate;return r.demo&&r.t>7.91&&r.rate===38?215:r.rate;}
+function reviewSpeed(r){if(r.segment)return r.segment.rate;if(r.demo===8)return r.rate===125&&r.t>4.8&&r.t<32.2?2800:r.rate;return r.demo&&r.t>7.91&&r.rate===38?215:r.rate;}
 function stepReview(dt){
  if(!review.playing)return;
  const r=review,now=r.t;
  const drift=reviewSpeed(r);
- seekReview(Math.min(r.end,now+drift*dt/1000));
- if(r.t>=r.end-1e-8)r.playing=false;
+ const end=r.segment?.end??r.end;
+ seekReview(Math.min(end,now+drift*dt/1000));
+ if(r.t>=end-1e-8)r.playing=false;
 }
 function renderReview(){
  const r=review;if(!r?.view)return;
@@ -307,7 +314,13 @@ function renderReview(){
  if(r.lastLog!==r.frames[r.at].serial){fillEvents($('recentEvents'),compactEvents(c.logs));r.lastLog=r.frames[r.at].serial;}
  if(r.chart)plotHistory();
  setText('reviewTitle',r.demo===8?'长眠与复苏 · 种子 8':r.demo?'巨日凌空 · 种子 2':'历史回放 · '+yearsLabel(s.t)+' 年');
+ $('sequence').hidden=!r.demo;
  if(r.demo){
+  const clip=sceneSequence(r);
+  setText('sequence',r.segment?'全时段':clip.title);
+  $('sequence').setAttribute('aria-pressed',String(!!r.segment));
+  $('sequence').title=r.segment?'回到完整时间轴':clip.title+' · 拖动时间轴可以逐段回看';
+  if(r.segment)setText('reviewTitle',clip.title+' · '+yearsLabel(s.t)+' 年');
   for(const [id,t] of r.demo===8?sleepChapters:heatChapters){
    const active=Math.abs(s.t-t)<1e-7;
    $(id).toggleAttribute('data-current',active);
@@ -318,10 +331,11 @@ function renderReview(){
  const note=c.terminal?'行星历史已封存':c.eco.extinct?'群体已消亡':c.eco.collapsed?'协作体系瓦解，幸存者留在地下':c.eco.phase==='地下避难'&&!k.sky?'天象变化后，地表仍在承受高温或严寒':c.status;
  setText('reviewText',(r.demo===8?c.eco.phase+' · 储备 '+c.narrative.stats.resources.toFixed(2):note)+'\n恒星 '+names[share.indexOf(max)]+' 提供 '+(max*100).toFixed(1)+'% 的辐射  ·  生存余量 '+c.eco.health.toFixed(1));
  if(!$('analysisText').hidden){
-  const segment=r.frames.filter(f=>f.t>=r.initial-1e-8&&f.t<=r.end+1e-8);
+  const start=r.segment?.start??r.initial,end=r.segment?.end??r.end;
+  const segment=r.frames.filter(f=>f.t>=start-1e-8&&f.t<=end+1e-8);
   const peak=segment.reduce((a,b)=>b.temperature>a.temperature?b:a,segment[0]||r.frames[r.at]),lastFrame=segment.at(-1)||peak;
   const distribution=fluxShares(peak.planetDistances,c.rules.luminosity),hottest=Math.max(...distribution);
-  const ending=r.events.filter(e=>e.t>=r.initial&&e.t<=r.end&&(['death','birth','terminal'].includes(e.kind)||e.eventId==='sky_change'||e.eventId==='phase_地下避难'||e.eventId==='phase_休眠守望')).reverse();
+  const ending=r.events.filter(e=>e.t>=start&&e.t<=end&&(['death','birth','terminal'].includes(e.kind)||e.eventId==='sky_change'||e.eventId==='phase_地下避难'||e.eventId==='phase_休眠守望')).reverse();
   const lines=ending.slice(-8).map(e=>{
    const f=r.frames[precedingFrame(r.frames,e.t)];
    const title=({phase_休眠守望:'脱水休眠',phase_地下避难:'转入地下避难',sky_change:f.sky||'天象结束',society_end:'文明终结',life_recovery_begin:'群体消亡',survivor_rebuild:'幸存者重建',planet_end:'行星历史封存'})[e.eventId]||e.text.split('。')[0];
@@ -341,6 +355,22 @@ function endReview(){
 $('playWinter').onclick=()=>startReview(8);
 const sleepChapters=[['dormant',4.6132],['awaken',32.3846],['sleepAgain',32.8972]];
 const heatChapters=[['skyView',7.6388,''],['oldTown',7.7886,'city1'],['newTown',9.6518,'city2']];
+// Show the original archive at a slower pace. The time bar is now a
+// magnified window onto the same samples, with no changes to the live world.
+function sceneSequence(r){
+ if(r.segment)return r.segment;
+ if(r.demo===true)return {start:7.558,end:7.7886,rate:22,title:'坍塌过程'};
+ if(r.t<20)return {start:4.35,end:4.67,rate:38,title:'封仓过程'};
+ if(r.t>32.68)return {start:32.6,end:32.95,rate:38,title:'再次封仓'};
+ return {start:32.2,end:32.58,rate:40,title:'复苏过程'};
+}
+$('sequence').onclick=()=>{
+ const r=review;if(!r?.demo)return;
+ if(r.segment){r.segment=null;r.playing=false;renderReview();return;}
+ r.segment=sceneSequence(r);r.playing=true;userCamera();
+ seekReview(r.segment.start);dissolve();toggleStation(true);pointAtSite('city1',false);
+ renderReview();
+};
 for(const [id,t] of sleepChapters){
  $(id).onclick=()=>{jumpReview(t);userCamera();toggleStation(true);pointAtSite('city1',false);};
 }
@@ -349,13 +379,14 @@ $('reviewDetails').onclick=()=>{$('analysisText').hidden=!$('analysisText').hidd
 $('backLive').onclick=endReview;
 $('pause').onclick=()=>{
  if(!review){togglePause();return;}
- if(review.t>=review.end-1e-8)seekReview(review.initial);
+ if(review.t>=(review.segment?.end??review.end)-1e-8)seekReview(review.segment?.start??review.initial);
  review.playing=!review.playing;renderReview();
 };
 $('scrub').oninput=e=>{
  const group=review?.frames||liveFrames;
  if(group.length<2)return;
- const t=group[0].t+(group.at(-1).t-group[0].t)*(+e.target.value/1000);
+ const start=review?.segment?.start??group[0].t,end=review?.segment?.end??group.at(-1).t;
+ const t=start+(end-start)*(+e.target.value/1000);
  if(!review){startReview(false,t,true);return;}
  review.playing=false;review.end=group.at(-1).t;
  if(!review.demo||t<review.initial)review.initial=group[0].t;seekReview(t);renderReview();

@@ -32,7 +32,7 @@
 <div id="labels" aria-hidden="true"><span class="body-label" id="label0">α</span><span class="body-label" id="label1">β</span><span class="body-label" id="label2">γ</span><span class="body-label planet-label" id="planetLabel">三体星</span></div>
 <div class="focusbar"><button id="returnOverview" hidden>返回全景</button><div id="selectionBar" hidden><span id="selectedBodyName"></span><button id="observeSelection">跟随</button><button id="clearSelection" aria-label="取消选择">×</button></div><button id="findPlanet" hidden>跟随三体星</button></div>
 <section id="stationView" aria-label="地表观测台" hidden>
- <div id="stationLabel"></div><div id="sunList"></div>
+ <div id="siteChooser"><select id="regionSite" aria-label="切换地表观测地点"></select><span id="stationLabel"></span></div><div id="sunList"></div>
  <div class="stationActions"><select id="destination" aria-label="定位聚落与工程"></select><button id="panorama">环视</button></div>
  <small id="siteRecord"></small>
 </section>
@@ -44,7 +44,7 @@
 <section id="research" hidden><div class="kicker">辐射与温度<span id="chartYear"></span></div><div id="plotLegend"><span>入射辐射（对数）</span><span>地表温度</span></div><canvas id="plot" width="760" height="218" tabindex="0" role="slider" aria-label="选择历史观测，按左右键移动样本"></canvas>
  <div id="bands"><i></i><i></i><i></i></div><div id="researchDetails"></div>
  <div class="jumpRow"><button id="peakLight">辐射峰值</button><button id="peakTemp">温度峰值</button><button id="caseChart">种子 2</button></div></section>
-<section id="review" hidden><div class="kicker"><span id="reviewTitle"></span><button id="reviewDetails">查看复盘</button></div><div id="reviewText"></div>
+<section id="review" hidden><div class="kicker"><span id="reviewTitle"></span><button id="sequence" hidden>看演变</button><button id="reviewDetails">查看复盘</button></div><div id="reviewText"></div>
  <div class="jumpRow" id="chapters" hidden><button id="skyView">三日同天</button><button id="oldTown">文明终结</button><button id="newTown">幸存者重建</button></div>
  <div class="jumpRow" id="winterChapters" hidden><button id="dormant">封仓</button><button id="awaken">苏醒</button><button id="sleepAgain">再次封仓</button></div>
  <div class="jumpRow"><button id="reviewScience">峰值对照</button><button id="prevMark">上一事件</button><button id="nextMark">下一事件</button></div><div id="analysisText" hidden></div></section>

@@ -119,6 +119,16 @@ const basin=terrain.get(2),sampleBasin=b=>[b.height(0,0),b.height(530,-262),b.he
 assert.notDeepEqual(sampleBasin(basin),sampleBasin(terrain.get(8)));
 assert.deepEqual(sampleBasin(basin),sampleBasin(terrain.get(2)));
 assert.ok(Math.abs(basin.horizon(-Math.PI)-basin.horizon(Math.PI))<1e-7);
+// Coordinate changes are reversible and never draw from the model RNG.
+const locations=terrain.places.map(({lat,lon})=>terrain.get(2,lat,lon*Math.PI/180));
+assert.deepEqual(locations.map(f=>f.type),[0,1,2,3]);
+assert.equal(new Set(locations.map(f=>JSON.stringify(sampleBasin(f)))).size,4);
+assert.deepEqual(sampleBasin(terrain.get(2,28,-Math.PI)),sampleBasin(terrain.get(2,28,Math.PI)));
+assert.notDeepEqual(sampleBasin(terrain.get(2,28,.01)),sampleBasin(basin));
+assert.deepEqual(sampleBasin(terrain.get(2,28,0)),sampleBasin(basin));
+for(const site of locations){
+ for(const r of [230,318])assert.ok(Math.abs(site.height(r-.0001,0)-site.height(r+.0001,0))<.001);
+}
 const triple={...readFrame(peak,base,log),seed:2};
 assert.equal(stationState(triple,28).direct.length,3);
 assert.ok(stationState(triple,28,Math.PI).direct.length<3);
@@ -128,6 +138,12 @@ for(const sun of stationState(triple,28).direct){
  assert.ok(x*Math.sin(sun.az-az)-y/.28*Math.cos(sun.az-az)<0);
  assert.ok(Math.abs(Math.hypot(x,y/.28)-40/Math.tan(sun.alt))<1e-7);
 }
+const hazardAt=t=>stationState({...readFrame(frameAt(t),base,log),seed:2},28).conditions.damage;
+const damage=[7.56,7.6,7.64,7.69,7.73,7.78].map(hazardAt);
+assert.ok(damage.every((v,i)=>!i||v>damage[i-1]));
+assert.ok(damage[0]===0&&damage.at(-1)>.93);
+assert.equal(hazardAt(7.69),damage[3]);
+assert.equal(hazardAt(9.6518),0);
 const siteAt=t=>stationState(readFrame(frameAt(t),base,log),28).settlements;
 const former=siteAt(7.6388)[0],ruin=siteAt(7.7886)[0],rebuilt=siteAt(9.6518);
 assert.equal(ruin.bearing,former.bearing);assert.ok(ruin.ruin);
@@ -140,6 +156,10 @@ for(const [t,awake] of [[4.6132,false],[32.3846,true],[32.8972,false]]){
  const frame=readFrame(Object.fromEntries(winter.keys.map((key,i)=>[key,row[i]])),winter.base,winter.events);
  assert.equal(frame.civilization.number,1);
  assert.equal(settlementLight(frame.civilization)>0,awake);
+ const {conditions}=stationState(frame,28);
+ assert.equal(conditions.damage,0);
+ assert.ok(conditions.frost>.65);
+ if(!awake)assert.equal(conditions.shutters,1);
 }
 assert.ok(a.c.logs.some(e=>e.decision&&e.decision.school&&Object.keys(e.decision.changes).length));
 assert.ok(world.c.logs.every(e=>!e.decision));
