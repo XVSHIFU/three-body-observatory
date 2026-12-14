@@ -25,6 +25,8 @@ onmessage=async({data:d})=>{
     ++tick;
     if(tick%Math.max(1,Math.round(.01/sim.h))===0||before!==civilization.eventSerial)frames.push(observeFrame(sim,civilization));
     if(tick%trailEvery===0||(!wasTerminal&&civilization.terminal))samples.push({p:[...sim.p],planet:!wasTerminal?[...civilization.p]:null,t:sim.t});
+    // Stop the batch on the actual transition, even when the user chose a high rate.
+    if(d.watch&&civilization.eventSerial!==before&&civilization.outbox.some(eventFocus))break;
    }
    postMessage(packet('state',samples,frames));
   }

@@ -11,9 +11,10 @@ for marker,content in [('STYLES',css),('PHYSICS',(root/'physics.js').read_text(e
     if marker=='APP':
         license_text=(root/'vendor/LICENSE').read_text(encoding='utf-8')
         content='/* Three.js 0.186.1\n'+license_text+'\n*/\n'+'\n'.join((root/f).read_text(encoding='utf-8') for f in ['vendor/body-renderer.min.js','body-scale.js','camera-rig.js','readout-format.js','chronicle-store.js','world-library.js','runtime.js','surfaces.js','worlds.js','observations.js','landscape.js'])+'\n'+content
-        content+='\n'+(root/'console.js').read_text(encoding='utf-8')
+        content+='\n'+'\n'.join((root/f).read_text(encoding='utf-8') for f in ['view-tools.js','console.js'])
     html=html.replace('/*'+marker+'*/',content)
 notices='Three Body Observatory\n\n'+(root/'LICENSE').read_text(encoding='utf-8')+'\n\nThree.js\n\n'+(root/'vendor/LICENSE').read_text(encoding='utf-8')+'\n\nRajdhani\n\n'+(root/'assets/OFL.txt').read_text(encoding='utf-8')
+html=html.replace('/*WINTER*/',(root/'assets/seed8.json').read_text(encoding='utf-8'))
 html=html.replace('/*SAMPLE*/',(root/'assets/seed2.json').read_text(encoding='utf-8'))
 html=html.replace('</head>','<!-- Third-party notices\n'+notices+'\n-->\n</head>',1)
 (root/'index.html').write_text(html,encoding='utf-8',newline='\n')

@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {generateWorld}=require('../worlds'),{Simulation}=require('../simulation'),{Civilization}=require('../civilization');
 const {Almanac,observeFrame,readFrame,restoration,precedingFrame,fluxShares}=require('../observations');
-const {skyAt}=require('../landscape'),{playbackCredit}=require('../runtime');
+const {stationState,stationShadow,skyAt}=require('../landscape'),{playbackCredit}=require('../runtime');
 const sample=require('../assets/seed2.json');
 const frames=sample.frames.map(row=>Object.fromEntries(sample.keys.map((k,i)=>[k,row[i]])));
 const base={...sample.checkpoint.physics,civilization:sample.checkpoint.civilization};
@@ -85,9 +85,57 @@ const test={number:1,alive:true,eco:{},climate:{bodyState:'浸泡'},story:{stage
 function see(year,era){test.t=year/1000;test.climate.era=era;calendar.tick(test)}
 see(0,'恒纪元');see(100,'乱纪元');see(280,'恒纪元');
 assert.equal(calendar.pending.expected,380);
-const forecast=copy(calendar.pending);see(390,'乱纪元');
+const forecast=copy(calendar.pending);see(381,'恒纪元');
+assert.equal(calendar.pending.expected,forecast.expected);
+assert.deepEqual(calendar.pending.revision,{at:381,expected:null,count:0,samples:[]});
+see(390,'乱纪元');
 assert.equal(calendar.results[0].error,10);assert.equal(calendar.results[0].expected,forecast.expected);
 assert.deepEqual(copy(Almanac.restore(copy(calendar))),copy(calendar));
 test.alive=false;see(400,'乱纪元');test.number++;test.alive=true;see(900,'恒纪元');
 assert.deepEqual(calendar.heritage[0].kept,[]);assert.equal(calendar.pending,null);
-console.log('Seed 2, seed 8, checkpoint continuity, event chronology, sky, calendar and independent runs passed.');
+assert.deepEqual(calendar.heritage[0].lost,['archive','ephemeris']);
+assert.equal(calendar.results[0].interrupted,400);
+assert.deepEqual(copy(Almanac.restore(copy(calendar))),copy(calendar));
+// Two past intervals give a new estimate when a third outlasts the average.
+const revising=new Almanac();
+for(const [year,era] of [[0,1],[100,0],[200,1],[400,0],[500,1],[655,1],[680,0]]){
+ test.t=year/1000;test.climate.era=era?'恒纪元':'乱纪元';revising.tick(test);
+}
+const report=revising.results[0];
+assert.equal(report.expected,650);
+assert.equal(report.revision.expected,700);assert.equal(report.revisionError,-20);
+assert.equal(report.observed,680);assert.equal(report.error,30);
+test.climate.bodyState='脱水';test.t=.7;revising.tick(test);
+assert.equal(revising.results[0].interrupted,700);
+assert.deepEqual(revising.results[1],report);
+assert.deepEqual(copy(Almanac.restore(copy(revising))),copy(revising));
+const {researchStats,settlementLight,eventFocus}=require('../observations');
+const peaks=researchStats(slice,base.luminosity);
+assert.equal(peaks.dominant,1);assert.equal(peaks.light.t,7.626);
+assert.equal(peaks.gap.toFixed(1),'12.8');
+assert.equal((peaks.sources[1]*100).toFixed(1),'99.5');
+const triple=readFrame(peak,base,log);
+assert.equal(stationState(triple,28).direct.length,3);
+assert.ok(stationState(triple,28,Math.PI).direct.length<3);
+for(const sun of stationState(triple,28).direct){
+ const az=.73,[x,y]=stationShadow(sun,40,az);
+ assert.ok(x*Math.sin(sun.az-az)-y/.28*Math.cos(sun.az-az)<0);
+ assert.ok(Math.abs(Math.hypot(x,y/.28)-40/Math.tan(sun.alt))<1e-7);
+}
+const siteAt=t=>stationState(readFrame(frameAt(t),base,log),28).settlements;
+const former=siteAt(7.6388)[0],ruin=siteAt(7.7886)[0],rebuilt=siteAt(9.6518);
+assert.equal(ruin.bearing,former.bearing);assert.ok(ruin.ruin);
+assert.deepEqual(rebuilt[1],ruin);assert.notEqual(rebuilt[0].bearing,ruin.bearing);
+const saved=cp(resume(cp(world)));
+assert.deepEqual(stationState({...saved.physics,civilization:saved.civilization},28).settlements,rebuilt);
+const winter=require('../assets/seed8.json');
+for(const [t,awake] of [[4.6132,false],[32.3846,true],[32.8972,false]]){
+ const row=winter.frames.find(r=>r[0]===t);
+ const frame=readFrame(Object.fromEntries(winter.keys.map((key,i)=>[key,row[i]])),winter.base,winter.events);
+ assert.equal(frame.civilization.number,1);
+ assert.equal(settlementLight(frame.civilization)>0,awake);
+}
+assert.ok(a.c.logs.some(e=>e.decision&&e.decision.school&&Object.keys(e.decision.changes).length));
+assert.ok(world.c.logs.every(e=>!e.decision));
+for(const event of [{kind:'terminal'},{kind:'death'},{eventId:'sky_change'}])assert.ok(eventFocus(event));
+console.log('Checkpoint continuity, shadows, sites, forecasts, optional choices and both examples passed.');

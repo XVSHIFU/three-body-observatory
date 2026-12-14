@@ -1,0 +1,108 @@
+// Functional paths on the actual offline bundle; no external service is required.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
+const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
+(async()=>{
+ const b=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage','--disable-accelerated-2d-canvas','--disable-gpu-compositing',...(process.env.NOGL?['--disable-webgl']:[])]});
+ try{
+  const context=await b.newContext({offline:true,viewport:{width:1440,height:900},reducedMotion:'reduce',timezoneId:'Asia/Shanghai'});
+  const p=await context.newPage(),errors=[];
+  p.on('pageerror',e=>{errors.push(e.message);console.log(e.message.slice(0,160))});
+  p.setDefaultTimeout(18000);
+  const paint=()=>p.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(ok)))));
+  const shot=async id=>{await paint();if(process.env.SHOTS)await p.screenshot({path:path.join(process.env.SHOTS,id+'.png')});console.log(id,await p.innerText('#yearNumber'));};
+  const click=async selector=>{await p.locator(selector).click();await paint()};
+  const at=async t=>assert.equal(await p.evaluate(()=>review.view.t),t);
+  await p.goto(entry);await p.waitForFunction(()=>ready&&state?.t===5.2);
+  const kept=await p.evaluate(()=>structuredClone(latestCheckpoint));
+  if(!process.env.NOGL){
+   const samples=await p.evaluate(()=>{
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=240;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const scene=structuredClone(state);
+    const basis={back:[0,0,1],up:[0,1,0]};
+    // Hold the sun, position, spin, camera and geography fixed. Only change temperature.
+    return [-125,20,475,1400,20].map(t=>{
+     scene.civilization.climate.temperature=t;
+     ctx.clearRect(0,0,240,240);
+     bodyRenderer.render({state:scene,basis,origin:[0,0,0],distance:.32,width:240,height:240,dpr:1,
+       positions:[[.4,.2,1],[1,.1,1.2],[-1,0,2],[0,0,0]],radii:[.001,.001,.001,.1],showPlanet:true,quality:'balanced',ctx,presentation:true});
+     const pixels=ctx.getImageData(66,66,108,108).data;
+     let red=0,blue=0,hash=0;
+     for(let i=0;i<pixels.length;i+=4){
+      red+=pixels[i];blue+=pixels[i+2];hash=Math.imul(hash^pixels[i]^pixels[i+1]<<8^pixels[i+2]<<16,16777619);
+     }
+     return {red:red/11664,blue:blue/11664,hash};
+    });
+   });
+   console.log('Fixed view materials',samples);
+   assert.deepEqual(samples[1],samples[4]);assert.equal(new Set(samples.map(x=>x.hash)).size,4);
+   assert.ok(samples[0].blue>samples[2].blue&&samples[3].red>samples[2].red);
+   assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
+  }
+  await click('#caseStudy');await click('#skyView');await at(7.6388);
+  assert.equal(await p.locator('#sunList button:enabled').count(),3);await shot('triple');
+  await click('#reviewScience');assert.match(await p.innerText('#researchDetails'),/12.8/);
+  await click('#peakLight');await at(7.626);
+  await click('#peakTemp');await at(7.6388);await shot('peaks');
+  await click('#caseChart');await click('#oldTown');await at(7.7886);
+  assert.match(await p.innerText('#siteRecord'),/遗迹/);await shot('ruin');
+  await click('#newTown');await at(9.6518);await shot('rebuilt');
+  assert.equal(await p.locator('#destination option').count(),3);
+  await p.selectOption('#destination','city1');assert.match(await p.innerText('#siteRecord'),/遗迹/);
+  await click('#backLive');await click('#archiveNow');await click('#playWinter');
+  for(const [id,time,phase] of [['dormant',4.6132,'休眠守望'],['awaken',32.3846,'地表建设'],['sleepAgain',32.8972,'休眠守望']]){
+   await click('#'+id);await at(time);assert.match(await p.innerText('#reviewText'),new RegExp(phase));
+   assert.equal(await p.evaluate(()=>review.view.civilization.number),1);
+   assert.equal(await p.evaluate(()=>settlementLight(review.view.civilization)>0),id==='awaken');await shot(id);
+  }
+  await p.evaluate(()=>jumpReview(winterFrames.reduce((a,b)=>a.temperature<b.temperature?a:b).t));await shot('cold');
+  await click('#backLive');assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
+  await click('[data-mode=science]');await click('#caseChart');await at(7.6388);
+  await shot('peakOrbit');await click('#peakLight');await at(7.626);
+  await click('#backLive');await click('[data-mode=quiet]');
+  await click('[data-mode=twins]');await p.waitForFunction(()=>dual.nodes.every(n=>n.data?.t>=.12));
+  await click('#dualLogs');await p.waitForFunction(()=>dual.nodes.every(n=>!n.busy));
+  assert.equal(await p.evaluate(()=>dual.nodes[0].data.t===dual.nodes[1].data.t),true);
+  assert.ok(await p.locator('#pair article:first-child ol li').count()>=2);
+  await shot('timelinePair');await click('#quitCompare');assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
+  for(const [width,height] of [[390,844],[360,640],[844,390]]){
+   await p.setViewportSize({width,height});
+   if(width>height){await click('#archiveNow');await click('#playCase');}else await click('#caseStudy');
+   await click('#skyView');await shot('triple'+width);
+   if(width<height){await click('#orbitNow');await shot('orbit'+width);}
+   await click('#newTown');await click('#backLive');await click('#archiveNow');
+   await p.waitForFunction(()=>document.querySelector('#allEvents li'));
+   const dimensions=await p.evaluate(()=>[...document.querySelectorAll('#panel,.panel-content,#allEvents li span')].map(el=>[el.scrollWidth,el.clientWidth]));
+   assert.ok(dimensions.every(([sw,cw])=>!cw||sw<=cw+2),JSON.stringify(dimensions));
+   await click('#closePanel');
+  }
+  await p.setViewportSize({width:1200,height:800});
+  await p.emulateMedia({reducedMotion:'no-preference'});await p.reload();
+  await p.waitForFunction(()=>ready&&state?.t>5.22);
+  await click('#pause');await p.waitForFunction(()=>!busy);
+  await click('[data-mode=film]');await click('#caseStudy');
+  for(const [time,expect] of [[7.32,'planet'],[7.53,'1'],[7.65,'land'],[7.81,'land'],[9.68,'land']]){
+    await p.evaluate(t=>{review.rate=5;seekReview(t);},time);
+    await p.waitForFunction(id=>(station?'land':cameraMode)===id,expect);
+  }
+  await p.mouse.move(590,380);await p.mouse.down();await p.mouse.move(640,400);await p.mouse.up();
+  await p.waitForFunction(()=>!document.getElementById('resumeFilm').hidden);
+  await click('#resumeFilm');await click('#backLive');await click('[data-mode=quiet]');
+  await p.evaluate(()=>{document.getElementById('autoSlow').checked=true;worker.postMessage({type:'advance',steps:3000,watch:true});busy=true;});
+  await p.waitForFunction(()=>!busy);await p.evaluate(()=>{worker.postMessage({type:'advance',steps:3000,watch:true});busy=true;});
+  await p.waitForFunction(()=>!busy);
+  assert.ok(await p.evaluate(()=>!review&&!dual&&state.t>=6));
+  await p.evaluate(()=>{busy=true;worker.postMessage({type:'advance',steps:3000,watch:true});});await p.waitForFunction(()=>!busy);
+  await p.evaluate(()=>{busy=true;worker.postMessage({type:'advance',steps:3000,watch:true});});await p.waitForFunction(()=>!busy);
+  assert.equal(await p.evaluate(()=>effectiveSpeed()),15);
+  await p.evaluate(()=>{document.getElementById('autoSlow').click();});
+  assert.equal(await p.evaluate(()=>effectiveSpeed()===speed),true);
+  await click('#unread');await p.waitForFunction(()=>document.querySelector('#highlights li'));
+  console.log('Unread',await p.innerText('#digest'));
+  await click('#closePanel');await click('#archiveNow');await paint();assert.equal(await p.locator('#catchUp').isVisible(),false);
+  await click('#closePanel');
+  assert.deepEqual(errors,[]);
+  console.log('Observation controls, cinematic camera, timeline, parallel views and reading position passed.');
+ }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -3,6 +3,7 @@ let review=null,dual=null,liveFrames=[],archiveEvents=[],cameraTracking=null,def
 let mode='quiet',station=false,stationAz=0,stationTilt=0,stationZoom=1,siteLatitude=28;
 let slowUntil=0,manualUntil=0,lastCut=0,unreadBase=0,railStamp='',returnTo=null;
 const specimenFrames=specimen.frames.map(row=>Object.fromEntries(specimen.keys.map((k,i)=>[k,row[i]])));
+const winterFrames=winter.frames.map(row=>Object.fromEntries(winter.keys.map((k,i)=>[k,row[i]])));
 const icons={
  expand:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
  eye:'M2 12Q12 -2 22 12Q12 26 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
@@ -26,19 +27,21 @@ const atlasKey='observatory.console.1';
 const displayOptions=storageRead(atlasKey)||{};
 const prefs=()=>{
  if(dual||review)return;
- storageWrite(atlasKey,{mode,station,limit:$('bufferLimit').value,lat:siteLatitude,slow:$('autoSlow').checked,schools:$('schools').checked});
+ storageWrite(atlasKey,{mode,station,limit:$('bufferLimit').value,lat:siteLatitude,lon:+$('longitude').value,slow:$('autoSlow').checked,schools:$('schools').checked});
 };
 if(['900','3000','6000'].includes(displayOptions.limit))$('bufferLimit').value=displayOptions.limit;
 $('autoSlow').checked=displayOptions.slow===true;
 $('schools').checked=displayOptions.schools===true;
 function cameraHold(){
- return {view:structuredClone(saveEnvelope().view),station,stationAz,stationTilt,stationZoom,target:[...target],autoOrbit,showPlanet,showTrails,paused};
+ return {view:structuredClone(saveEnvelope().view),station,stationAz,stationTilt,stationZoom,destination:$('destination').value,target:[...target],autoOrbit,showPlanet,showTrails,paused};
 }
 function cameraReturn(hold){
  restoreView(hold.view);target=hold.target;station=hold.station;stationAz=hold.stationAz;stationTilt=hold.stationTilt;stationZoom=hold.stationZoom;
  autoOrbit=hold.autoOrbit;showPlanet=$('showPlanet').checked=hold.showPlanet;showTrails=$('trails').checked=hold.showTrails;
  paused=hold.paused;last=credit=0;rigReady=true;cameraTracking=null;orientationGoal=null;lastInteraction=performance.now();
- document.body.classList.toggle('ground',station);$('selectionBar').hidden=true;
+ if(state?.civilization?.terminal)station=false;
+ document.body.classList.toggle('ground',station);$('stationView').hidden=!station;$('selectionBar').hidden=true;
+ if(station){stationReadings(state);$('destination').value=hold.destination||'';stationReadings(state);}
 }
 function startFirstWorld(){
  // A named example for the first visit. New random worlds still start at year zero.
@@ -49,8 +52,9 @@ function startFirstWorld(){
 function resetObservations(request){
  liveFrames=[];archiveEvents=[];railStamp='';cameraTracking=null;slowUntil=0;manualUntil=0;deferredAction=null;
  $('selectionBar').hidden=true;$('rates').hidden=true;$('unread').hidden=true;
+ digestBase=null;$('catchUp').hidden=true;filmShot='';siteKey='';
  if(request.checkpoint===undefined)unreadBase=0;
- else unreadBase=storageRead('observatory.read.'+worldId)?.serial??0;
+ else unreadBase=Math.min(request.checkpoint.civilization.eventSerial,storageRead('observatory.read.'+worldId)?.serial??0);
  if(request.checkpoint?.tick===26000&&request.initial?.seed===2&&!request.worldId){
    liveFrames=specimenFrames.filter(f=>f.t<5.2);
    history=liveFrames.map(f=>({p:f.p,planet:f.planet,t:f.t}));
@@ -71,17 +75,15 @@ function ingestObservations(d){
    if(station&&state.civilization.terminal)toggleStation(false);
    return;
  }
- if(!$('panel').hidden&&$('civDetails').open&&d.newEvents?.length)markRead();
+ if(d.newEvents?.length&&$('panel').hidden&&state.civilization.eventSerial>unreadBase){
+  $('unread').hidden=false;setText('unread','未读记录 '+(state.civilization.eventSerial-unreadBase)+' 条  ↗');
+ }
  const now=performance.now();
  if(station&&state.civilization.terminal)toggleStation(false);
- const hit=d.newEvents?.find(e=>['death','birth','terminal'].includes(e.kind)||e.eventId==='phase_地下避难'||e.eventId==='sky_change'&&e.text.includes('凌空。'));
+ const hit=d.newEvents?.find(e=>e.kind==='terminal')||d.newEvents?.find(eventFocus);
  if(!hit)return;
- if($('autoSlow').checked)slowUntil=now+5200;
- if(mode==='film'&&now>manualUntil&&!reduced&&$('panel').hidden){
-   if(hit.kind==='birth'&&!state.civilization.terminal)toggleStation(true);
-   else focusOn(hit.kind==='terminal'?'orbit':'planet');
-   lastCut=now;
- }
+ if($('autoSlow').checked){slowUntil=now+5200;credit=0;}
+ if(mode==='film'&&now>manualUntil&&!reduced&&$('panel').hidden)filmEvent(hit);
 }
 function trimFrames(){
  const cap=+$('bufferLimit').value;
@@ -122,8 +124,8 @@ function drawRail(frames,t,events){
  $('scrub').value=Math.round(pct*1000);$('track').style.width=(pct*100)+'%';
  $('scrub').setAttribute('aria-valuetext',yearsLabel(t)+' 年');
  setText('beginYear',yearsLabel(start)+' 年');setText('lastYear',yearsLabel(end)+' 年');
- setText('timelineNote',review?(review.demo?'种子 2 · ':'')+'回放中  '+yearsLabel(t)+' 年':'拖动回看  ·  观测时间轴');
- const marks=events.filter(e=>e.t>=start&&e.t<=end&&(['birth','death','era','terminal','astronomy'].includes(e.kind)||e.eventId?.startsWith('engineering_'))).slice(0,90);
+ setText('timelineNote',review?(review.demo?'种子 '+review.base.seed+' · ':'')+'回放中  '+yearsLabel(t)+' 年':'拖动回看  ·  观测时间轴');
+ const marks=events.filter(e=>e.t>=start&&e.t<=end&&(['birth','death','era','terminal','astronomy'].includes(e.kind)||String(e.eventId||'').startsWith('engineering_'))).slice(0,90);
  const stamp=start+'/'+Math.round(end*100)+'/'+marks.length;
  if(railStamp===stamp)return;railStamp=stamp;
  $('milestones').replaceChildren(...marks.map(e=>{const m=document.createElement('i');m.style.left=100*(e.t-start)/span+'%';m.title=yearsLabel(e.t)+' 年 · '+e.text;m.style.background=({death:'#ff8661',terminal:'#ff8661',astronomy:'#eecd8a',engineering:'#84c5fe',birth:'#9bede3',era:'#d0bdff'})[e.kind]||'#84c5fe';return m;}));
@@ -133,23 +135,28 @@ function controls(){
  pressing($('orbitNow'),!station&&cameraMode==='orbit');pressing($('followNow'),!station&&cameraMode==='planet');pressing($('landNow'),station);
  pressing($('trailNow'),showTrails);
  $('landNow').disabled=!!(review?.view||state)?.civilization.terminal;
+ if(station&&(review?.view||state))stationReadings(review?.view||state);
  const v=review?reviewSpeed(review):effectiveSpeed();
  setText('speedText',(v<speed&&!review?'慢放 ':'')+v.toLocaleString('zh-CN',{maximumFractionDigits:2})+' 年/秒');
 }
 function updateConsole(){
  controls();drawRail(liveFrames,state.t,state.civilization.logs);
  if(mode==='science')plotHistory();
+ updateMemoryInfo();
  if(!$('panel').hidden&&$('civDetails').open)renderArchiveData();
  const now=performance.now();
- if(mode==='film'&&!paused&&!reduced&&now>Math.max(lastCut+15500,manualUntil)&&$('panel').hidden){
-  if(station)focusOn('orbit');else if(cameraMode==='orbit')focusOn('planet');else if(!state.civilization.terminal)toggleStation(true);else focusOn('orbit');
+ if(!dual&&mode==='film'&&!paused&&!reduced&&now>Math.max(lastCut+15500,manualUntil)&&$('panel').hidden){
+  if(station)autoShot('orbit','轨道全景');else if(cameraMode==='orbit'&&!state.civilization.terminal)autoShot('planet','跟随三体星');else if(!state.civilization.terminal)autoShot('land','观测台环视');else autoShot('orbit','恒星轨道');
   lastCut=now;
  }
 }
-function userCamera(){if(mode==='film')manualUntil=performance.now()+30000;}
+function userCamera(){
+ if(mode==='film'){manualUntil=performance.now()+30000;filmShot='';lastCut=0;}
+}
+$('resumeFilm').onclick=()=>{manualUntil=0;filmShot='';lastCut=-16000;};
 function toggleStation(on){
  if(on&&(review?.view||state)?.civilization.terminal)return;
- station=on;document.body.classList.toggle('ground',on);$('selectionBar').hidden=true;lastInteraction=performance.now();controls();
+ station=on;$('stationView').hidden=!on;document.body.classList.toggle('ground',on);$('selectionBar').hidden=true;lastInteraction=performance.now();controls();
 }
 function focusOn(id){
  toggleStation(false);
@@ -161,8 +168,8 @@ function focusOn(id){
 function setMode(next){
  if(next==='twins'){if(!dual)startTwin();return;}
  if(dual)stopTwin();
- if(mode==='film'&&next!=='film'&&returnTo){slowUntil=0;const oldPause=paused;cameraReturn(returnTo);paused=oldPause;returnTo=null;}
- if(mode!=='film'&&next==='film'){returnTo=cameraHold();lastCut=performance.now();manualUntil=0;if(!reduced&&state)focusOn('planet');}
+ if(mode==='film'&&next!=='film'&&returnTo){slowUntil=0;filmShot='';$('filmCue').hidden=true;const oldPause=paused;cameraReturn(returnTo);paused=oldPause;returnTo=null;}
+ if(mode!=='film'&&next==='film'){returnTo=cameraHold();lastCut=performance.now();manualUntil=0;if(!reduced&&state&&!state.civilization.terminal)autoShot('planet','跟随三体星');}
  mode=next;modeButtons.forEach(el=>pressing(el,el.dataset.mode===mode));document.body.classList.toggle('research',mode==='science');$('research').hidden=mode!=='science';prefs();ui();
 }
 function changeMode(id){if(review)return;setPanel(false);setMode(id);}
@@ -178,8 +185,9 @@ $('returnOverview').onclick=()=>handleCamera('orbit');
 $('trailNow').onclick=()=>{showTrails=!showTrails;$('trails').checked=showTrails;controls();saveSettings();};
 $('notice').onclick=()=>$('notice').hidden=true;
 $('latitude').value=Number.isFinite(displayOptions.lat)?displayOptions.lat:28;
-function setLatitude(){siteLatitude=+$('latitude').value;setText('siteInfo','观测纬度 '+siteLatitude+'°。地表可拖动环视、缩放。太阳视直径按观赏比例放大，自转和地形为示意。');}
-$('latitude').oninput=()=>{setLatitude();prefs();};setLatitude();
+$('longitude').value=Number.isFinite(displayOptions.lon)?displayOptions.lon:0;
+function setLatitude(){siteLatitude=+$('latitude').value;siteLongitude=+$('longitude').value*Math.PI/180;setText('siteInfo','观测纬度 '+siteLatitude+'°，经度 '+$('longitude').value+'°。地表可拖动环视、缩放。太阳视直径按观赏比例放大，自转和地形为示意。');}
+$('longitude').oninput=$('latitude').oninput=()=>{setLatitude();prefs();};setLatitude();
 for(const key of ['autoSlow','schools','bufferLimit'])$(key).onchange=()=>{prefs();trimFrames();if(!$('autoSlow').checked)slowUntil=0;};
 const paneBlocks=[...document.querySelector('.panel-content').children];
 function switchPane(pane){
@@ -187,16 +195,20 @@ function switchPane(pane){
  paneBlocks.forEach((block,i)=>block.hidden=labels[i]!==pane);
  document.querySelectorAll('#panelNav button').forEach(el=>pressing(el,el.dataset.pane===pane));
  $('civDetails').open=pane==='archive';
- if(pane==='archive'){refreshChronicle();renderArchiveData();markRead();}
+ if(pane==='archive'&&state){
+   if(digestBase===null){digestBase=unreadBase;digestWorld=worldId;}
+   refreshChronicle();renderArchiveData();
+ }
  if(pane==='world'){$('savePanel').open=true;$('worldHistory').open=true;}
  document.querySelector('.panel-content').scrollTop=0;
 }
 document.querySelectorAll('#panelNav button').forEach(el=>el.onclick=()=>switchPane(el.dataset.pane));
 $('seedTag').onclick=()=>setPanel(true,'world');$('archiveNow').onclick=$('openArchive').onclick;
 $('mobileMore').onclick=toggleClean;
-$('unread').onclick=()=>{const serial=unreadBase;setPanel(true,'archive');chronicleEvents().then(events=>{
- const list=events.filter(e=>e.id>serial);notify('上次阅读后新增 '+list.length+' 条记录，其中有 '+list.filter(e=>e.kind==='birth').length+' 次文明建立、'+list.filter(e=>e.eventId==='society_end').length+' 次文明终结、'+list.filter(e=>e.kind==='astronomy').length+' 次天象变化和 '+list.filter(e=>e.eventId?.startsWith('engineering_')).length+' 条工程记录。');
-});};
+$('unread').onclick=()=>setPanel(true,'archive');
+document.querySelectorAll('[data-anchor]').forEach(b=>b.onclick=()=>{
+ const el=$(b.dataset.anchor);el.scrollIntoView({block:'center',behavior:reduced?'instant':'smooth'});
+});
 $('speedButton').onclick=()=>{
  const box=$('rates');box.hidden=!box.hidden;
  if(box.hidden)return;
@@ -218,18 +230,16 @@ $('reset').onclick=()=>{if(!review&&!dual&&confirm('从当前初值重新演算�
 function renderArchiveData(){
  const c=state?.civilization;if(!c)return;
  const a=c.almanac||{},pending=a.pending;
- let text=pending?'第 '+pending.owner+' 号文明在 '+pending.at.toFixed(1)+' 年参考 '+pending.count+' 段已观测的同类纪元，预计本次'+pending.era+'将在 '+pending.expected.toFixed(1)+' 年结束。':'尚无正在使用的历法预测。文明清醒时会记录纪元，积累同类观测后才能做出预估。';
- for(const p of (a.results||[]).slice(0,8))text+='\n第 '+p.owner+' 号文明 · '+p.era+'\n发布 '+p.at.toFixed(0)+' 年，预估 '+p.expected.toFixed(0)+' 年，观测 '+p.observed.toFixed(0)+' 年，偏差 '+p.error.toFixed(1)+' 年。'+(p.error>0?'转折晚于预估。':p.error<0?'转折早于预估。':'与预估相符。')+'依据为当时最近 '+p.count+' 次同类记录。';
- if(pending?.samples?.length)text+='\n当前参照的持续时间为 '+pending.samples.map(n=>n.toFixed(1)).join('、')+' 年。';
- setText('calendar',text);
- const titles={archive:'档案库',observatory:'天文台',reservoir:'蓄水库',calendar:'历法',probe:'探测器',refuge:'庇护网',power:'能源系统',watch:'观测阵列',orbit:'轨道平台',voyage:'远航工程'};
- const items=a.heritage||[];
- setText('heirlooms',(c.schools&&a.focus?'本代偏向'+a.focus+'，相关事件权重提高，符合条件的相应工程优先。':'沿用原有工程与事件权重。')+'\n'+(items.map(x=>'第 '+x.owner+' 号文明于 '+x.at.toFixed(1)+' 年留下'+(x.items.map(k=>titles[k]||k).join('、')||'聚落遗址')+'。'+(x.next?'\n第 '+x.next+' 号文明'+(x.rebuild?'由幸存者重建，保留部分知识'+(x.kept.length?'及'+x.kept.map(k=>titles[k]).join('、'):''):'独立出现，没有继承前代技术')+'。':'尚无后继文明。')).join('\n')||'尚无前代记录。'));
+ setText('calendar',pending?calendarLine(pending):'尚未发布下一次转折预测。文明清醒时记录完整纪元，缺少同类记录时暂不推算。');
+ $('pastForecasts').hidden=!a.results?.length;
+ setText('calendarLog',(a.results||[]).map(calendarLine).join('\n\n'));
+ const focus=c.schools&&a.focus&&c.alive?'本代偏向'+a.focus+'，档案可筛选“文明选择”查看结果。':c.schools?'等待新文明选择发展方向。':'沿用原有工程与事件权重。';
+ setText('heirlooms',focus+'\n'+((a.heritage||[]).map(legacyLine).join('\n\n')||'尚无前代记录。'));
 }
 function paintArchive(){
  const key=$('kindFilter').value,term=$('civFilter').value.trim();
  const list=archiveEvents.filter(e=>{
-  const matchKey=!key||(key==='major'?['birth','death','terminal'].includes(e.kind):key==='engineering'?e.eventId?.startsWith('engineering_'):e.kind===key);
+  const matchKey=!key||(key==='major'?['birth','death','terminal'].includes(e.kind):key==='choice'?!!e.decision||e.text.includes('倾向使这项工程'):key==='engineering'?String(e.eventId||'').startsWith('engineering_'):e.kind===key);
   return matchKey&&(!term||(/^\d+$/.test(term)?e.civilizationNo===+term||e.text.includes('第'+term+'号文明'):e.text.includes(term)));
  });
  fillEvents($('allEvents'),list.slice(0,1000));
@@ -248,17 +258,23 @@ function startReview(demo=false,eventTime=null,manual=false){
  alignedAction(()=>{
   if(!demo&&(liveFrames.length<2||captured!=null&&captured<liveFrames[0].t-1e-8)){notify('这一时刻在本次可回放范围之外。');return;}
   setPanel(false);$('notice').hidden=true;$('rates').hidden=true;
-  const frames=demo?specimenFrames:liveFrames;
-  const events=demo?[...specimen.events].reverse():[...state.civilization.logs];
-  const base=demo?{...specimen.checkpoint.physics,civilization:specimen.checkpoint.civilization,seed:2}:state;
-  const start=demo?7.12:Math.max(frames[0].t,(captured??state.t)-(manual?0:.55));
-  const end=demo?9.8:Math.min(frames.at(-1).t,(captured??state.t)+(manual?Infinity:.8));
-  review={frames,events,base,liveSave:saveEnvelope(),hold:cameraHold(),demo,t:start,rate:demo?38:60,playing:!manual,end,initial:start,at:null};
+  const sleep=demo===8;
+  const frames=sleep?winterFrames:demo?specimenFrames:liveFrames;
+  const events=demo?[...(sleep?winter:specimen).events].reverse():[...state.civilization.logs];
+  const base=sleep?winter.base:demo?{...specimen.checkpoint.physics,civilization:specimen.checkpoint.civilization,seed:2}:state;
+  const start=sleep?frames[0].t:demo?7.12:Math.max(frames[0].t,(captured??state.t)-(manual?0:.55));
+  const end=sleep?frames.at(-1).t:demo?9.8:Math.min(frames.at(-1).t,(captured??state.t)+(manual?Infinity:.8));
+  review={frames,events,base,liveSave:saveEnvelope(),hold:cameraHold(),demo,t:start,rate:sleep?125:demo?38:60,playing:!manual,end,initial:start,at:null};
   document.body.classList.add('reviewing');$('review').hidden=false;$('backLive').hidden=false;$('selectionBar').hidden=true;railStamp='';lastEventKey='';
+  filmShot='';if(mode==='film')manualUntil=0;
+  $('chapters').hidden=!demo||sleep;$('winterChapters').hidden=!sleep;
   if(demo){toggleStation(false);cameraMode=$('camera').value='orbit';resetCamera();yaw=-1.17;pitch=.24;rigReady=false;showPlanet=true;autoOrbit=false;}
   $('analysisText').hidden=true;setText('reviewDetails','查看复盘');
-  seekReview(start);renderReview();
-  if(!demo)chronicleEvents().then(arr=>{if(review?.frames===frames){review.events=arr;review.at=null;seekReview(review.t);}});
+  seekReview(start);
+  if(sleep){toggleStation(true);pointAtSite('city1',false);}
+  if(!demo&&mode==='science'&&manual)toggleChart(true);
+  renderReview();
+  if(!demo)chronicleEvents().then(arr=>{if(review?.frames===frames){review.events=arr;review.at=null;review.lastLog=null;seekReview(review.t);}});
  });
 }
 function seekReview(t){
@@ -272,7 +288,7 @@ function seekReview(t){
  const trace=r.frames.slice(Math.max(0,n-900),n+1);r.trail=trace.map(m=>({p:m.p,planet:m.terminal?null:m.planet,t:m.t}));
  if(f.terminal&&station)toggleStation(false);
 }
-function reviewSpeed(r){return r.demo&&r.t>7.91&&r.rate===38?215:r.rate;}
+function reviewSpeed(r){if(r.demo===8)return r.rate===125&&r.t>4.8&&r.t<32.2?2800:r.rate;return r.demo&&r.t>7.91&&r.rate===38?215:r.rate;}
 function stepReview(dt){
  if(!review.playing)return;
  const r=review,now=r.t;
@@ -287,11 +303,12 @@ function renderReview(){
  $('pause').innerHTML=r.playing?'<svg viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg>':'<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>';
  $('pause').ariaLabel=r.playing?'暂停回放':'播放回放';
  setText('runStatus',r.playing?'历史回放':'回放已暂停');
- const list=compactEvents(c.logs);fillEvents($('recentEvents'),list);
- setText('reviewTitle',r.demo?'巨日凌空 · 种子 2':'历史回放 · '+yearsLabel(s.t)+' 年');
+ if(r.lastLog!==r.frames[r.at].serial){fillEvents($('recentEvents'),compactEvents(c.logs));r.lastLog=r.frames[r.at].serial;}
+ if(r.chart)plotHistory();
+ setText('reviewTitle',r.demo===8?'长眠与复苏 · 种子 8':r.demo?'巨日凌空 · 种子 2':'历史回放 · '+yearsLabel(s.t)+' 年');
  const share=fluxShares(k.planetDistances,c.rules.luminosity),max=Math.max(...share);
  const note=c.terminal?'行星历史已封存':c.eco.extinct?'群体已消亡':c.eco.collapsed?'协作体系瓦解，幸存者留在地下':c.eco.phase==='地下避难'&&!k.sky?'天象变化后，地表仍在承受高温或严寒':c.status;
- setText('reviewText',note+'\n恒星 '+names[share.indexOf(max)]+' 提供 '+(max*100).toFixed(1)+'% 的辐射  ·  生存余量 '+c.eco.health.toFixed(1));
+ setText('reviewText',(r.demo===8?c.eco.phase+' · 储备 '+c.narrative.stats.resources.toFixed(2):note)+'\n恒星 '+names[share.indexOf(max)]+' 提供 '+(max*100).toFixed(1)+'% 的辐射  ·  生存余量 '+c.eco.health.toFixed(1));
  if(!$('analysisText').hidden){
   const segment=r.frames.filter(f=>f.t>=r.initial-1e-8&&f.t<=r.end+1e-8);
   const peak=segment.reduce((a,b)=>b.temperature>a.temperature?b:a,segment[0]||r.frames[r.at]),lastFrame=segment.at(-1)||peak;
@@ -308,9 +325,14 @@ function renderReview(){
 }
 function endReview(){
  if(!review)return;
- const held=review.hold;review=null;cameraReturn(held);
+ const held=review.hold;review=null;cameraReturn(held);filmShot='';
+ $('research').hidden=mode!=='science';document.body.classList.remove('chartReview');
  document.body.classList.remove('reviewing');$('backLive').hidden=true;$('review').hidden=true;$('rates').hidden=true;
  railStamp=lastEventKey='';lastCut=performance.now();playbackUI();
+}
+$('playWinter').onclick=()=>startReview(8);
+for(const [id,t] of [['dormant',4.6132],['awaken',32.3846],['sleepAgain',32.8972]]){
+ $(id).onclick=()=>{jumpReview(t);userCamera();toggleStation(true);pointAtSite('city1',false);};
 }
 $('caseStudy').onclick=$('playCase').onclick=()=>startReview(true);
 $('reviewDetails').onclick=()=>{$('analysisText').hidden=!$('analysisText').hidden;setText('reviewDetails',$('analysisText').hidden?'查看复盘':'收起复盘');renderReview();};
@@ -328,22 +350,6 @@ $('scrub').oninput=e=>{
  review.playing=false;review.end=group.at(-1).t;
  if(!review.demo||t<review.initial)review.initial=group[0].t;seekReview(t);renderReview();
 };
-function plotHistory(){
- const plot=$('plot'),g=plot.getContext('2d'),width=plot.width,height=plot.height;
- const f=liveFrames.slice(-510);if(!f.length)return;
- const lo=f[0].t,hi=f.at(-1).t,span=Math.max(hi-lo,1e-6);
- const ceiling=Math.max(1,...f.map(x=>Math.log1p(x.flux))),min=Math.min(-50,...f.map(x=>x.temperature)),max=Math.max(70,...f.map(x=>x.temperature));
- const x=t=>width*(t-lo)/span;
- g.clearRect(0,0,width,height);g.fillStyle='#b6cbd51c';for(let y=10;y<height;y+=45)g.fillRect(0,y,width,2);
- g.fillStyle='#97bcd654';for(const e of state.civilization.logs)if(e.t>=lo&&['era','birth','death'].includes(e.kind))g.fillRect(x(e.t),0,2,height);
- for(const [col,fun]of [['#f6bc88',m=>Math.log1p(m.flux)/ceiling],['#89dfed',m=>(m.temperature-min)/(max-min)]]){
-  g.strokeStyle=col;g.lineWidth=3;g.beginPath();for(const m of f)g.lineTo(x(m.t),height-12-fun(m)*(height-28));g.stroke();
- }
- const shares=fluxShares(f.at(-1).planetDistances,state.luminosity);
- setText('chartYear',yearsLabel(lo)+' — '+yearsLabel(hi)+' 年');
- setText('researchDetails','橙线  入射辐射（对数）   蓝线  地表温度\n'+shares.map((v,i)=>names[i]+'  '+(100*v).toFixed(1)+'%').join('      ')+'\n点击曲线可回看。竖线标记纪元与文明变化。');
- plot.onclick=e=>{const b=plot.getBoundingClientRect();startReview(false,lo+(e.clientX-b.left)/b.width*span,true);};
-}
 // The comparison has no connection to the live world's persistence queue.
 function startTwin(){
  if(review||dual)return;
@@ -358,14 +364,22 @@ function startTwin(){
    for(let n=0;n<2;n++){
     const copy=structuredClone(scene);
     if(n&&changed)copy.p[0]+=.00001;
-    const node={worker:new Worker(url),busy:true,article:$('pair').children[n]};
-    obj.nodes.push(node);node.article.querySelector('div').textContent='演算准备中';
+    const node={worker:new Worker(url),records:[],busy:true,article:$('pair').children[n]};
+    obj.nodes.push(node);node.article.querySelector('div').textContent='演算准备中';node.article.querySelector('ol').replaceChildren();
     const fail=err=>{if(dual!==obj)return;obj.paused=true;node.busy=false;obj.error=String(err);setText('deltaInfo','对照已停止 · '+err);};
     node.worker.onerror=e=>fail(e.message);
     node.worker.onmessage=({data:d})=>{
      if(dual!==obj)return;
      if(d.type==='error')return fail(d.message);
      node.busy=false;node.data=d.state;
+     node.records.unshift(...d.newEvents.filter(e=>eventHighlights(e)||e.kind==='era').reverse());
+     if(node.records.length>40)node.records.length=40;
+     if(d.type==='ready'||d.newEvents.length){
+       const list=node.article.querySelector('ol');
+       list.replaceChildren(...node.records.map(e=>{
+        const li=document.createElement('li');li.textContent=yearsLabel(e.t)+' 年 · '+e.text;return li;
+       }));
+     }
      obj.trace[n].push(...d.samples);
      if(obj.trace[n].length>1700)obj.trace[n].splice(0,obj.trace[n].length-1700);
      if(d.state.reason)fail((n?'世界 B':'世界 A')+' · '+d.state.reason);
@@ -398,24 +412,31 @@ function stepTwin(now,elapsed){
    }
    node.article.querySelector('div').textContent='第 '+yearsLabel(s.t)+' 年  ·  '+c.climate.era+'  ·  '+c.climate.temperature.toFixed(1)+' °C\n'+(c.alive?'第 '+c.number+' 号文明 · '+c.stageName+' · ':'')+c.status+(c.lastDeath?'  /  '+c.lastDeath.cause:'');
  });
- if(!d.error)setText('deltaInfo','行星间距 '+Math.hypot(...a.planet.p.map((v,i)=>v-b.planet.p[i])).toExponential(3)+' AU  ·  拖动同步旋转  ·  原世界已暂停');
+ if(!d.error)setText('deltaInfo','第 '+yearsLabel(a.t)+' 年 · 温差 '+Math.abs(a.civilization.climate.temperature-b.civilization.climate.temperature).toFixed(2)+' °C  ·  行星间距 '+Math.hypot(...a.planet.p.map((v,i)=>v-b.planet.p[i])).toExponential(3)+' AU  ·  拖动同步旋转  ·  原世界已暂停');
  if(!d.paused&&!d.error){
    d.credit=playbackCredit(d.credit,dt,Math.min(3000,Math.max(400,speed)),a.h);
    const steps=Math.floor(d.credit);if(steps>0){d.credit-=steps;
    for(const node of d.nodes){node.busy=true;node.worker.postMessage({type:'advance',steps});}}
  }
 }
+$('dualLogs').onclick=()=>{
+ if(!dual)return;
+ dual.logs=!dual.logs;
+ $('pair').classList.toggle('logs',dual.logs);
+ setText('dualLogs',dual.logs?'对照轨道':'对照记录');
+ if(dual.logs){dual.paused=true;setText('dualPause','继续');}
+};
 function stopTwin(){
  if(!dual)return;dual.nodes.forEach(node=>node.worker.terminate());dual=null;last=credit=0;lastCut=performance.now();
- document.body.classList.remove('dual');$('compareView').hidden=true;
+ $('pair').classList.remove('logs');setText('dualLogs','对照记录');document.body.classList.remove('dual');$('compareView').hidden=true;
  modeButtons.forEach(el=>pressing(el,el.dataset.mode===mode));playbackUI();
 }
 $('quitCompare').onclick=stopTwin;
 $('delta').onchange=()=>{stopTwin();startTwin();};
 $('dualPause').onclick=()=>{if(dual&&!dual.error){dual.paused=!dual.paused;setText('dualPause',dual.paused?'继续':'暂停');}};
-$('pair').onpointerdown=e=>{if(dual){dual.drag=[e.clientX,e.clientY];$('pair').setPointerCapture(e.pointerId);}};
+$('pair').onpointerdown=e=>{if(dual&&!e.target.closest('ol')){dual.drag=[e.clientX,e.clientY];$('pair').setPointerCapture(e.pointerId);}};
 $('pair').onpointermove=e=>{if(!dual?.drag)return;dual.angle+=(dual.drag[0]-e.clientX)*.008;dual.pitch=Math.min(1.5,Math.max(-1.5,dual.pitch+(e.clientY-dual.drag[1])*.008));dual.drag=[e.clientX,e.clientY];};
 $('pair').onlostpointercapture=()=>{if(dual)dual.drag=null;};
-startObservatory();
+stationControls();bindResearch();startObservatory();
 toggleStation(displayOptions.station===true);
 if(['science','film'].includes(displayOptions.mode))setMode(displayOptions.mode);

@@ -10,7 +10,8 @@ function skyAt(s,latitude,longitude=0){
  return [0,1,2].map(i=>{
   const offset=s.civilization.planet.p.map((p,k)=>s.p[i*3+k]-p),dist=Math.max(1e-8,Math.hypot(...offset));
   const dir=offset.map(p=>p/dist),alt=Math.asin(Math.min(1,Math.max(-1,project(up,dir))));
-  return {id:i,alt,az:Math.atan2(project(east,dir),project(north,dir)),power:s.luminosity[i]/(dist*dist),radius:Math.asin(Math.min(1,s.radii[i]/dist))};
+  const faint=s.civilization.climate.radiationTemperature< -70&&s.luminosity[i]/(dist*dist)<1/(2*1e12/7/1.496e11)**2;
+  return {id:i,faint,alt,az:Math.atan2(project(east,dir),project(north,dir)),power:s.luminosity[i]/(dist*dist),radius:Math.asin(Math.min(1,s.radii[i]/dist))};
  });
 }
 function obsHash(n){
@@ -97,78 +98,169 @@ function stationDial(g,x,y,r,sun,az){
  }
  g.stroke();g.restore();
 }
-function paintLand(g,s,w,h,lat,bearing,tilt,zoom){
- const c=s.civilization,T=c.climate.temperature,lights=skyAt(s,lat);
- const horizon=h*(.56+.12*tilt),unit=Math.min(h*.38,w*.5)*zoom;
- const visible=lights.filter(l=>l.alt>0);
- const direct=visible.filter(l=>l.alt*.56*.92/(Math.PI/2)>Math.max(...[0,1,2,3].map(layer=>ridgeAt(l.az,layer))));
- const sum=direct.reduce((a,l)=>a+Math.sin(l.alt)*l.power,0),sun=Math.min(1,Math.sqrt(sum)*.87);
- const frozen=Math.max(0,Math.min(1,(-T+6)/64)),hot=Math.max(0,Math.min(1,(T-44)/170));
- const color=(r,g,b)=>'rgb('+[r,g,b].map(x=>Math.max(0,Math.min(255,x))).join(',')+')';
- const sky=g.createLinearGradient(0,0,0,horizon+10);
- sky.addColorStop(0,color(3+15*sun,8+28*sun,19+54*sun));
- sky.addColorStop(.61,color(10+sun*(36+86*hot),20+sun*66,40+sun*(83-54*hot)));
- sky.addColorStop(1,color(34+sun*183,49+sun*(134-40*hot),69+sun*(99-96*hot)));
- g.fillStyle=sky;g.fillRect(0,0,w,h);
- if(showStars){
-  g.fillStyle='#f7f4ef';g.globalAlpha=.66-.56*sun;
-  for(let i=1;i<950;i++){const x=((obsHash(i)-bearing/(Math.PI*2))%1+1)%1*w;g.fillRect(x,obsHash(i*71)*horizon,1,1)}
-  g.globalAlpha=1;
- }
- const arc=Math.PI*2,wrap=v=>Math.atan2(Math.sin(v),Math.cos(v));
- const field=arc/zoom;
- for(const l of visible){
-   const angle=wrap(l.az-bearing);
-   if(Math.abs(angle)>field/2+.1)continue;
-   const x=w/2+angle*w/field,y=horizon-l.alt*(horizon*.92)/(Math.PI/2)*zoom;
-   const radius=Math.max(1.3,l.radius*unit*8),glowR=Math.max(19,Math.min(2*w,radius*16));
-   const glowG=g.createRadialGradient(x,y,0,x,y,glowR);
-   const col=colors[l.id];
-   for(const [stop,alpha]of [[0,1],[.06,.89],[.15,.3],[.52,.074],[1,0]])glowG.addColorStop(stop,'rgba('+col+','+alpha+')');
-   g.fillStyle=glowG;g.fillRect(x-glowR,y-glowR,2*glowR,2*glowR);
-   g.fillStyle='#fff9e9';g.beginPath();g.arc(x,y,radius,0,Math.PI*2);g.fill();
-   if(showLabels){g.font='16px Georgia';g.fillText(names[l.id],x+radius+8,y-4);}
- }
- // Fixed terrain in a cylindrical panorama. Occlusion is applied after the sky pass.
+const landscapeData=typeof module!=='undefined'?require('./observations'):{siteHistory,settlementLight};
+const panoramaScale=.56*.92/(Math.PI/2);
+const wrapBearing=x=>Math.atan2(Math.sin(x),Math.cos(x));
+const stationBearing=owner=>wrapBearing(1.48+(owner-1)*2.3999632297);
+const stationDegrees=angle=>((Math.round(angle*180/Math.PI)%360)+360)%360;
+function stationState(s,lat,lon=0){
+ const all=skyAt(s,lat,lon).map(light=>{
+  const mask=Math.max(0,...[0,1,2,3].map(i=>ridgeAt(light.az,i)))/panoramaScale;
+  return {...light,mask,above:light.alt>mask};
+ });
+ const direct=all.filter(l=>l.above);
+ const sum=direct.reduce((total,l)=>total+l.power*Math.sin(l.alt),0);
+ const c=s.civilization,illumination=landscapeData.settlementLight(c);
+ const settlements=(c.sites||landscapeData.siteHistory(c)).map(([owner,stage])=>({owner,stage,bearing:stationBearing(owner),brightness:0,ruin:true}));
+ if(c.alive)settlements.unshift({owner:c.number,stage:c.story.stage,bearing:stationBearing(c.number),brightness:illumination,ruin:false});
+ const facilities=Object.entries(c.engineering?.facilities||{}).map(([id,f])=>({id,bearing:({refuge:-1.6,power:-1.23,watch:-.94,voyage:-.55,orbit:-.22})[id],condition:f.condition,built:f.built}));
+ return {all,direct,sum,settlements,facilities,sun:Math.min(1,Math.sqrt(sum)*.86)};
+}
+function stationShadow(l,ph,bearing){
+ const len=Math.min(4*ph,ph/Math.tan(l.alt));
+ return [-len*Math.sin(l.az-bearing),len*.28*Math.cos(l.az-bearing)];
+}
+const groundColor=(...channels)=>'rgb('+channels.map(n=>Math.round(Math.max(0,Math.min(255,n)))).join(',')+')';
+function landGradient(g,y,stop,low,high){
+ const gradient=g.createLinearGradient(0,y,0,stop);
+ gradient.addColorStop(0,low);gradient.addColorStop(1,high);return gradient;
+}
+// Cache the invariant angular profile. Climate only changes reflected light and snow cover.
+let reliefCache;
+function reliefProfiles(w,bearing,zoom){
+ const key=[w,bearing,zoom].join('/');
+ if(reliefCache?.key===key)return reliefCache.layers;
+ const layers=[0,1,2,3].map(i=>Array.from({length:Math.ceil(w/2)+1},(_,x)=>ridgeAt(bearing+2*Math.PI/zoom*(2*x/w-.5),i)));
+ reliefCache={key,layers};return layers;
+}
+function paintRelief(g,w,h,bearing,zoom,horizon,sun,frozen,hot,phase){
+ const profiles=reliefProfiles(w,bearing,zoom);
  for(let layer=0;layer<4;layer++){
-  const y0=horizon;
-  const shade=(1-layer*.16)*(.14+.86*sun);
-  const path=new Path2D();path.moveTo(0,h);
-  for(let x=0;x<=w+2;x+=2){
-    const a=bearing+field*(x/w-.5);
-    path.lineTo(x,y0-ridgeAt(a,layer)*h*zoom);
+  const ridge=profiles[layer];
+  const strength=(.17+.83*sun)*(1-layer*.17);
+  const high=groundColor(7+strength*(105+90*hot+62*frozen),15+strength*(106+62*frozen-35*hot),28+strength*(114+65*frozen-64*hot));
+  const low=groundColor(9+strength*(138+65*hot+41*frozen),16+strength*(119+49*frozen-42*hot),26+strength*(111+74*frozen-58*hot));
+  const y=(x)=>horizon-ridge[x]*h*zoom;
+  const path=new Path2D();path.moveTo(0,horizon+h);
+  for(let x=0;x<ridge.length;x++)path.lineTo(x*2,y(x));
+  path.lineTo(w,horizon+h);path.closePath();
+  g.fillStyle=landGradient(g,horizon-h*.23,horizon+h*.09,high,low);g.fill(path);
+  // Facets follow the same peaks at different viewing angles.
+  g.save();g.clip(path);
+  for(let x=2;x<ridge.length-2;x+=4){
+   const upper=y(x),rise=y(x-2)-y(x+2),deep=h*(.05+.08*Math.abs(Math.sin((bearing+2*Math.PI/zoom*(2*x/w-.5))*22)));
+   g.beginPath();g.moveTo(x*2-4,upper-3);g.lineTo(2*x+6,upper+1);g.lineTo(x*2+deep*.34*Math.sin((bearing+2*Math.PI*x*2/w/zoom)*7),upper+deep);
+   g.fillStyle=rise<0?'#06101d15':'#efdcbd0c';g.fill();
   }
-  path.lineTo(w,h);path.closePath();
-  g.fillStyle=color(10+shade*(97+78*frozen+48*hot),17+shade*(95+96*frozen-24*hot),27+shade*(101+104*frozen-47*hot));g.fill(path);
+  if(frozen>.01){
+   g.beginPath();g.moveTo(0,0);
+   for(let x=0;x<ridge.length;x++){
+    const az=bearing+2*Math.PI/zoom*(2*x/w-.5);
+    const depth=Math.max(0,ridge[x]+.075*frozen-.07)*(.12+.33*spaceNoise(Math.cos(az)*48,Math.sin(az)*48));
+    g.lineTo(2*x,y(x)+h*depth*frozen*zoom);
+   }
+   g.lineTo(w,0);g.closePath();g.globalAlpha=frozen*(.27+sun*.61);
+   g.fillStyle='#e3f0f8';g.fill();
+  }
+  g.restore();
  }
- const line=horizon+h*.086,gnd=g.createLinearGradient(0,line,0,h);
- gnd.addColorStop(0,color(17+sun*(101+90*frozen),23+sun*(87+118*frozen),31+sun*(70+144*frozen)));
- gnd.addColorStop(1,'#070c13');g.fillStyle=gnd;g.fillRect(0,line,w,h-line);
- for(let i=0;i<2100;i++){
-  const z=obsHash(i*13+215),x=obsHash(i*5+912)*w,y=line+(h-line)*z*z;
+ if(hot>.05){
+  g.save();g.lineWidth=1;g.globalAlpha=hot*.16;g.strokeStyle='#ffdb9d';
+  for(let i=0;i<50;i++){
+   const x=obsHash(274+i)*w,y=horizon+h*(.094-.14*obsHash(i+540));
+   g.beginPath();g.moveTo(x,y);
+   for(let k=1;k<10;k++)g.lineTo(x+Math.sin(phase*46+i+k*.74)*3*hot,y-k*h*.003);
+   g.stroke();
+  }
+  g.restore();
+ }
+}
+function paintSites(g,local,w,h,bearing,field,line,zoom){
+ const project=az=>w/2+wrapBearing(az-bearing)*w/field;
+ for(const town of local.settlements){
+  const scale=Math.min(2,zoom),length=28+town.stage*17;
+  const light=town.brightness*(1-.83*local.sun);
+  const base=town.owner*19000;
+  for(let i=0;i<length;i++){
+   const angle=town.bearing+(obsHash(base+i*7+9)-.5)*(.69+town.stage*.13);
+   const x=project(angle);if(x< -20||x>w+20)continue;
+   const radius=(1.6+obsHash(base+i+250)*6)*scale;
+   const height=h*scale*(.004+(.022+town.stage*.012)*obsHash(base+i+310))*(town.ruin?.15+.56*obsHash(base+i+31):1);
+   g.fillStyle=town.ruin?'#222632':'#121e2c';g.fillRect(x,line-height,radius,height+2);
+   g.fillStyle='#8faabb36';g.fillRect(x,line-height,1,height);
+   if(town.ruin){g.fillStyle='#0e1522';g.fillRect(x,line-height-2,radius*obsHash(i+93),4);continue;}
+   if(town.stage>=2&&i%11===0){g.fillStyle='#0d1c2a';g.fillRect(x+radius/2,line-height*1.6,1,height*.6);}
+   if(light>0){
+    g.fillStyle='rgba(255,199,119,'+Math.min(1,.26+light*1.6)+')';
+    for(let row=1;row<height/4;row++)if(obsHash(i*193+row+base)<light*.9)g.fillRect(x+1,line-row*4,Math.min(2,radius*.5),1.4);
+   }
+  }
+ }
+ for(const f of local.facilities){
+  const x=project(f.bearing),size=h*zoom*.044;
+  g.save();g.translate(x,line);g.fillStyle='#15222e';g.strokeStyle='#162332';g.lineWidth=2;
+  g.fillRect(-size*.35,-size*.38,size*.7,size*.39);
+  g.beginPath();g.moveTo(0,0);g.lineTo(0,-size);g.stroke();
+  if(f.id==='watch'||f.id==='orbit'){
+   g.beginPath();g.arc(0,-size,size*.42,-.55,Math.PI-.55);g.fill();
+  }else{g.fillRect(-size*.16,-size,size*.32,size);}
+  if(f.condition>0){g.globalAlpha=f.condition/100;g.fillStyle='#ffa560';g.fillRect(-1,-size-2,2.5,2.5);}
+  g.restore();
+ }
+}
+function paintLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false){
+ const c=s.civilization,T=c.climate.temperature,local=stationState(s,lat,longitude);
+ const {direct,sum,sun}=local;
+ const compact=framed&&w<=860&&w<=h;
+ const height=compact?h*.47:h;
+ const horizon=(compact?h*(h<715?.195:.207):0)+height*(.56+.12*tilt),unit=Math.min(height*.38,w*.34)*zoom;
+ const frozen=Math.max(0,Math.min(1,(4-T)/68)),hot=Math.max(0,Math.min(1,(T-62)/195));
+ const sky=g.createLinearGradient(0,0,0,horizon+10);
+ sky.addColorStop(0,groundColor(3+sun*(16+hot*88),7+sun*34,17+sun*(61-hot*42)));
+ sky.addColorStop(.68,groundColor(11+sun*(51+155*hot),22+sun*(78-32*hot),42+sun*(90-101*hot)));
+ sky.addColorStop(1,groundColor(37+sun*212,60+sun*(153-89*hot),79+sun*(100-146*hot)));
+ g.fillStyle=sky;g.fillRect(0,0,w,h);
+ const field=Math.PI*2/zoom;
+ if(showStars){
+  g.save();g.fillStyle='#f7f4ef';g.globalAlpha=.72-.65*sun;
+  for(let i=1;i<1150;i++){const x=w/2+wrapBearing(obsHash(i)*Math.PI*2-bearing)*w/field;
+   if(x>=0&&x<w)g.fillRect(x,horizon-obsHash(i*71)*horizon*zoom,1,1);}
+  g.restore();
+ }
+ for(const l of local.all){
+   if(l.alt<0)continue;
+   const angle=wrapBearing(l.az-bearing);
+   if(Math.abs(angle)>field/2+.2)continue;
+   const x=w/2+angle*w/field,y=horizon-l.alt*height*panoramaScale*zoom;
+   const radius=l.faint?1.35:Math.max(1.5,l.radius*unit*9),glowR=Math.max(18,Math.min(2*w,radius*14));
+   const light=g.createRadialGradient(x,y,0,x,y,glowR),col=colors[l.id];
+   for(const [stop,alpha]of [[0,1],[.06,.86],[.16,.33],[.52,.084],[1,0]])light.addColorStop(stop,'rgba('+col+','+alpha+')');
+   g.fillStyle=light;g.fillRect(x-glowR,y-glowR,2*glowR,2*glowR);
+   if(!l.above)continue;
+   g.fillStyle='#fff9e9';g.beginPath();g.arc(x,y,radius,0,Math.PI*2);g.fill();
+   if(l.faint){g.fillRect(x-6,y-.45,12,.9);g.fillRect(x-.45,y-6,.9,12);}
+   if(showLabels){g.font='16px Georgia';g.fillText(names[l.id]+(l.faint?'  飞星':''),x+radius+8,y-4);}
+ }
+ paintRelief(g,w,height,bearing,zoom,horizon,sun,frozen,hot,s.t);
+ const line=horizon+height*.086;
+ g.fillStyle=landGradient(g,line,h,groundColor(16+sun*(105+80*frozen+69*hot),24+sun*(85+107*frozen-39*hot),34+sun*(67+128*frozen-55*hot)),'#070c13');
+ g.fillRect(0,line,w,h-line);
+ for(let i=0;i<1600;i++){
+  const z=obsHash(i*13+215),x=w/2+wrapBearing(obsHash(i*5+912)*6.28318-bearing)*w/field,y=line+(h-line)*z*z;
   g.fillStyle=i%2?'#06061542':'#f5d2ba19';g.fillRect(x,y,1+obsHash(i)*z*17,.5+z);
  }
- // Visible settlements refer to the same site across collapse, dormancy and rebuilding.
- if(c.eco.hasSettled)for(let i=0;i<83;i++){
-   const a=wrap((obsHash(i+200)-.5)*1.5+1.56-bearing),x=w/2+a*w/field;
-   const height=h*(.003+.045*obsHash(i+495))*(c.alive?1:.45);
-   g.fillStyle='#162331';g.fillRect(x,line-height,2+obsHash(i)*6,height+1);
-   if(c.alive&&c.climate.bodyState==='浸泡'){g.fillStyle='#ffd497';g.fillRect(x+1,line-2-height*.55,1.5,1.5)}
- }
- const px=w*.53,py=line+h*.032,ph=h*.159,sw=Math.max(6,ph*.065);
- stationDial(g,px,py,Math.min(.25*w,ph*1.33),sun,bearing);
+ paintSites(g,local,w,height,bearing,field,line,zoom);
+ const px=w*.5,py=line+height*.032,ph=height*.159,sw=Math.max(6,ph*.065);
+ stationDial(g,px,py,Math.min(.26*w,ph*1.33),sun,bearing);
  for(const l of direct){
-   const len=Math.min(4*ph,ph/Math.tan(l.alt)),a=l.az-bearing;
-   g.beginPath();g.moveTo(px-sw,py);g.lineTo(px+sw,py);g.lineTo(px-len*Math.sin(a)+sw,py+len*.27*Math.cos(a));g.lineTo(px-len*Math.sin(a)-sw,py+len*.27*Math.cos(a));g.fillStyle='rgba(2,7,18,'+(.15+.55*l.power*Math.sin(l.alt)/(sum+.001))+')';g.fill();
+   const [dx,dy]=stationShadow(l,ph,bearing);
+   g.beginPath();g.moveTo(px-sw,py);g.lineTo(px+sw,py);g.lineTo(px+dx+sw,py+dy);g.lineTo(px+dx-sw,py+dy);
+   g.fillStyle='rgba(2,7,18,'+(.23+.54*l.power*Math.sin(l.alt)/(sum+.001))+')';g.fill();
+   if(showLabels&&w>680){g.fillStyle='rgb('+colors[l.id]+')';g.font='15px Georgia';g.fillText(names[l.id],px+dx+7,py+dy+7);}
  }
  g.fillStyle='#0d1420';g.fillRect(px-sw,py-ph,sw*2,ph);g.fillRect(px-2*sw,py-5,sw*4,6);
- g.fillStyle=color(40+125*sun,48+106*sun,56+85*sun);g.fillRect(px,py-ph,sw,ph-6);
+ g.fillStyle=groundColor(40+125*sun,48+106*sun,56+85*sun);g.fillRect(px,py-ph,sw,ph-6);
  g.fillStyle='#dcb77a';g.fillRect(px-sw,py-ph+5,sw*2,2);g.fillRect(px-sw,py-ph+9,sw*2,1);
  for(let i=1;i<12;i++)g.fillRect(px,py-ph+13+i*(ph-24)/12,sw*.46,1);
- g.fillStyle='#f0d5ae';g.font='13px sans-serif';g.textAlign='center';
- const desc=Math.abs(lat)+'°'+(lat<0?'S':'N')+'    '+direct.length+' 颗可见';
- if(w>860)g.fillText('地表观测台   /   '+desc+(visible.length>direct.length?' · 山后 '+(visible.length-direct.length)+' 颗':''),w/2,h*.188);
- else{g.textAlign='right';g.fillText(desc,w-18,Math.max(104,h*.155));}
- g.textAlign='start';
 }
-if(typeof module!=='undefined')module.exports={skyAt};
+if(typeof module!=='undefined')module.exports={skyAt,stationState,stationShadow,stationBearing,ridgeAt};

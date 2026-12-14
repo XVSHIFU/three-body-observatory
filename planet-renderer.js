@@ -18,11 +18,20 @@ float terrainHeight(vec3 p){
 }
 float fissures(vec3 p){return 1.-smoothstep(.008,.038,abs(fbm(p*13.+fbm(p*4.)*2.)-.49));}
 `;
+// The translucent shell and its shadow share the same rotating volume.
+const vapourField=`
+float cloudOpacity(vec3 p,float temperature) {
+ float vapor=smoothstep(35.,140.,temperature)*(1.-smoothstep(220.,600.,temperature));
+ float cover=smoothstep(.445-vapor*.068,.675,fbm(p*8.+fbm(p*3.)*2.+fbm(p*31.)*.39));
+ return cover*(.66+vapor*.25)*smoothstep(-200.,-100.,temperature)*(1.-smoothstep(420.,845.,temperature));
+}
+`;
 const planetFragment=`uniform float temperature;uniform float time;uniform float ambient;uniform float recordFade;uniform float reliefScale;uniform float settlement;uniform float ruins;uniform float seedPhase;
 varying vec2 vUv;varying vec3 vNormal;varying vec3 vPosition;varying vec3 vLocal;
 ${lighting}
 ${noise}
 ${terrain}
+${vapourField}
 void main(){
  vec3 p=normalize(vLocal),N=normalize(vNormal),V=normalize(cameraPosition-vPosition);
  float elevation=terrainHeight(p),grain=fbm(p*68.),strata=fbm(p*22.+elevation*10.);
@@ -32,7 +41,7 @@ void main(){
  float riftField=abs(p.y+.48*p.x-.1+(.5-fbm(p*6.))*1.25);
  float rift=(1.-smoothstep(.025,.095,riftField))*smoothstep(-.4,.25,p.z);
  float fault=fissures(p),highland=smoothstep(.44,.57,elevation);
- float frost=1.-smoothstep(-100.,-8.,temperature),frozen=1.-smoothstep(-12.,3.,temperature);
+ float frost=1.-smoothstep(-110.,-8.,temperature),frozen=1.-smoothstep(-12.,3.,temperature);
  float arid=smoothstep(45.,160.,temperature),molten=smoothstep(850.,1300.,temperature);
  float water=basin*(1.-arid)*(1.-frozen);
  // Muted mineral terrain and salt margins; no Earth continents or vegetation.
@@ -43,7 +52,10 @@ void main(){
  vec3 surface=mix(rock,mix(vec3(.035,.18,.30),vec3(.13,.55,.61),shore*.9),water);
  surface=mix(surface,vec3(.60,.66,.65)*(.70+.36*grain),basin*frozen*.88);
  surface=mix(surface,vec3(.63,.68,.68)*(.75+.30*strata),frost*(.38+highland*.25+basin*.28)*(1.-rift*.72));
- surface=mix(surface,rock*vec3(.72,.65,.59),arid*.55*(1.-frost));
+ surface=mix(surface,rock*vec3(.93,.79,.62),arid*.6*(1.-frost));
+ float snowLine=smoothstep(.24,.76,highland*.58+abs(p.y)*.32+grain*.22);
+ surface=mix(surface,vec3(.78,.88,.96)*(.7+.41*strata),snowLine*frost*.74);
+ surface*=1.-.32*molten;
  float polar=smoothstep(.75,.99,abs(p.y)+grain*.15-temperature*.002);
  surface=mix(surface,vec3(.78,.89,.95),polar*(1.-arid)*(.7+.25*grain));
  float relief=elevation*.44-rift*.10+.055*grain+.09*strata;
@@ -56,7 +68,9 @@ void main(){
  vec3 gradient=sign(det)*(dFdx(relief)*r1+dFdy(relief)*r2);
  N=normalize(abs(det)*N-reliefScale*gradient*(1.-water*.92));
  vec3 light=irradiance(N,vPosition);
- float cloudShadow=smoothstep(.48,.72,fbm(p*9.+fbm(p*3.)*2.+.06));
+ float drift=time*.018;
+ vec3 column=vec3(p.x*cos(drift)-p.z*sin(drift),p.y,p.z*cos(drift)+p.x*sin(drift));
+ float cloudShadow=cloudOpacity(column,temperature);
  vec3 color=pow(surface,vec3(2.2))*(vec3(.21,.38,.66)*ambient+min(light,vec3(3.0))*1.48*(1.-cloudShadow*.45));
  float night=1.-smoothstep(.01,.24,length(light));
  float grid=smoothstep(.56,.74,noise(p*146.+seedPhase));
@@ -78,11 +92,10 @@ const cloudFragment=`uniform float temperature;
 varying vec2 vUv;varying vec3 vNormal;varying vec3 vPosition;varying vec3 vLocal;
 ${lighting}
 ${noise}
+${vapourField}
 void main(){
- vec3 p=normalize(vLocal);float vapor=smoothstep(35.,140.,temperature)*(1.-smoothstep(220.,600.,temperature));
- float cover=smoothstep(.445-vapor*.068,.675,fbm(p*8.+fbm(p*3.)*2.+fbm(p*31.)*.39));
- float atmosphere=smoothstep(-200.,-100.,temperature);
- float alpha=cover*(.66+vapor*.25)*atmosphere;
+ vec3 p=normalize(vLocal);
+ float alpha=cloudOpacity(p,temperature);
  vec3 light=irradiance(normalize(vNormal),vPosition);
  gl_FragColor=vec4(vec3(.79,.84,.93)*(.035+light),alpha);
  #include <tonemapping_fragment>
@@ -128,7 +141,7 @@ export class CelestialRenderer{
   this.stars=['#e0f3ff','#ffd18b','#ff7243'].map((tint,index)=>{const mesh=new T.Mesh(geo,new T.ShaderMaterial({vertexShader:vertex,fragmentShader:starFragment,uniforms:{tint:{value:new T.Color(tint)},time:{value:0},detail:{value:0},indexStar:{value:index}}}));this.scene.add(mesh);return mesh;});
  }
  geometry(quality){if(!this.geometries[quality]){const n={eco:48,balanced:96,high:160}[quality];this.geometries[quality]=new T.SphereGeometry(1,n,n/2);}return this.geometries[quality];}
- render({state,basis,origin,distance,freePos,free,width,height,dpr,positions,radii,showPlanet,quality,ctx,presentation}){
+ render({state,basis,origin,distance,freePos,free,width,height,dpr,positions,radii,showPlanet,quality,ctx,illumination=0,presentation}){
   if(!this.available)return false;
   if(this.width!==width||this.height!==height||this.dpr!==dpr){this.renderer.setPixelRatio(dpr);this.renderer.setSize(width,height,false);this.width=width;this.height=height;this.dpr=dpr;}
   const f=Math.min(width,height)*1.22;this.camera.fov=2*Math.atan(height/(2*f))*180/Math.PI;this.camera.aspect=width/height;this.camera.near=free?1e-5:Math.max(1e-6,Math.min(.003,distance*.008));this.camera.updateProjectionMatrix();
@@ -141,7 +154,8 @@ export class CelestialRenderer{
   this.planet.scale.setScalar(radii[3]);this.clouds.scale.setScalar(radii[3]*1.006);this.atmosphere.scale.setScalar(radii[3]*1.037);this.clouds.rotation.y+=planetTime*.018;
   this.planetMat.uniforms.temperature.value=this.cloudMat.uniforms.temperature.value=this.atmosMat.uniforms.temperature.value=civ.climate.temperature;
   this.planetMat.uniforms.reliefScale.value=radii[3]*.022;
-  this.planetMat.uniforms.settlement.value=civ.alive&&civ.climate.bodyState==='浸泡'&&!civ.terminal?Math.min(1,.22+.15*civ.story.stage):0;
+  this.planetMat.uniforms.time.value=planetTime;
+  this.planetMat.uniforms.settlement.value=illumination;
   this.planetMat.uniforms.ruins.value=civ.eco.hasSettled?1:0;
   this.planetMat.uniforms.seedPhase.value=((state.seed||0)%131)*.08;
   this.renderer.render(this.scene,this.camera);ctx.drawImage(this.canvas,0,0,width,height);return true;

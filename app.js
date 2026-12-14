@@ -96,9 +96,10 @@ function drawPlanet(b,origin){
 function fillEvents(element,entries){element.replaceChildren(...entries.map(e=>{const li=document.createElement('li'),time=document.createElement('time'),text=document.createElement('span');time.textContent=`第 ${e.year.toFixed(1)} 叙事年`;text.textContent=e.text;
  if(element.id==='recentEvents')time.textContent=Math.round(e.year).toLocaleString('zh-CN')+' 年';
  li.className=e.kind;time.title=e.kind==='civilization'?'文明纪事':e.kind==='astronomy'?'天文观测':'世界记录';if(e.superseded){li.classList.add('superseded');text.textContent='[旧版误判 · 已更正] '+e.text;}li.append(time,text);
- if(element.id!=='historyLogEvents'&&!review&&liveFrames.length&&e.t>=liveFrames[0].t-1e-9){
+ if(element.id==='allEvents'&&e.decision)text.textContent+='\n'+decisionSummary(e.decision);
+ if(element.id!=='historyLogEvents'&&!review&&liveFrames.length>1&&e.t>=liveFrames[0].t-1e-9&&e.t<=liveFrames.at(-1).t+1e-9){
    const seek=()=>startReview(false,e.t);
-   if(element.id==='allEvents'){
+   if(element.id==='allEvents'||element.id==='highlights'){
      const jump=document.createElement('button');jump.className='jump';jump.textContent='回看现场';jump.onclick=seek;li.append(jump);
    }else if(element.id==='recentEvents'){
      li.title='回看现场';li.tabIndex=0;li.setAttribute('role','button');li.onclick=seek;
@@ -118,7 +119,7 @@ function civilizationUI(){
  if(continuity)$('continuityInfo').textContent=`社会延续 ${continuity.value.toFixed(0)} / 100。长期乱纪元与休眠会损耗社会联系；归零时本轮文明终结，幸存者须等待恒纪元重建。短暂避难不换号。`;
  $('cycleStatus').textContent=civ.alive?`第 ${civ.number} 号文明 · ${civ.status||civ.stageName}${continuity?' · 社会延续 '+continuity.value.toFixed(0)+'/100':''}`:civ.eco?.collapsed?`第 ${civ.number-1} 号文明已结束 · 等待第 ${civ.number} 号文明重建`:civ.terminal?'行星历史已封存':civ.eco?.extinct?(civ.history?.recovery?'生命恢复中 · 等待新的文明条件':'遗迹世界 · 无可用的生命恢复途径'):`等待第 ${civ.number} 号文明苏醒`;
  $('civilizationHealth').hidden=!civ.eco;$('civilizationHealth').textContent=civ.eco?`生存余量 ${civ.eco.health.toFixed(0)} / 100 · 储备 ${civ.narrative.stats.resources.toFixed(0)} / 100 · 庇护 ${civ.narrative.stats.shelter.toFixed(0)} / 100` : '';renderEngineering(civ);const key=worldId+'|'+civ.eventSerial;if(key===lastEventKey)return;lastEventKey=key;
- fillEvents($('recentEvents'),compactEvents(civ.logs));if($('civDetails').open)refreshChronicle();
+ fillEvents($('recentEvents'),compactEvents(civ.logs));if(!$('panel').hidden&&$('civDetails').open)refreshChronicle();
  $('civRanking').replaceChildren(...[...civ.records].sort((a,b)=>b.lifespan-a.lifespan).slice(0,8).map(r=>{const li=document.createElement('li');li.textContent=`第 ${r.number} 号文明 · ${r.lifespan.toFixed(1)} 叙事年 · 终结于${r.cause}`;return li;}));
  if(!civ.records.length){const li=document.createElement('li');li.textContent='尚无已结束的文明记录。';$('civRanking').append(li);}
 }
@@ -214,7 +215,13 @@ function updateCameraRig(dt,b,now){
  if(cameraMode==='orbit'){
   const initialExtent=(scene.model==='observatory-physics/v1')?Math.max(...[0,1,2].map(i=>Math.hypot(...scene.p.slice(i*3,i*3+3)))):0;
   const nearby=[...stars,...(showPlanet&&!state.civilization.terminal?[planet]:[])].filter(p=>Math.hypot(...p)<Math.max(8,initialExtent*3));
-  desired=orbitAutoFrame&&nearby.length?cameraFrame(nearby,b,w,h,{maximum:Math.max(12,initialExtent*5),...(scene.historyPolicy==='observatory-history/v1'?{verticalSpan:w<860?.148:.236,verticalOffset:w<860?-.006:.045,minimum:w<860?5:4.3}:{})}):{target:orbitAnchor,distance:orbitDistance};
+  const narrow=w<860,withChart=review||mode==='science';
+  const framing=scene.historyPolicy==='observatory-history/v1'?{
+    verticalSpan:narrow?(withChart ? .105 : .148):.236,
+    verticalOffset:narrow?(withChart?(h<715&&h>w ? .113 : .060):-.006):.045,
+    minimum:narrow?5:4.3
+  }:{};
+  desired=orbitAutoFrame&&nearby.length?cameraFrame(nearby,b,w,h,{maximum:Math.max(12,initialExtent*5),...framing}):{target:orbitAnchor,distance:orbitDistance};
  }else{
   const index=cameraMode==='planet'?3:Number(cameraMode),positions=[...stars,planet];
   desired=observationFrame(positions[index],positions.filter((_,i)=>i!==index),displayRadius(index),b,w,h);
@@ -250,7 +257,7 @@ function zoomCamera(factor,x=w/2,y=h/2){
  }
  orientationGoal=null;lastInteraction=performance.now();
 }
-function setPanel(open,pane='view'){if(open&&(review||dual))return;if(open)switchPane(pane);$('panel').hidden=!open;$('clock').setAttribute('aria-expanded',String(open));if(open)$('closePanel').focus();else $('clock').focus();}
+function setPanel(open,pane='view'){if(open&&(review||dual))return;if(open)switchPane(pane);else{digestBase=null;$('catchUp').hidden=true;}$('panel').hidden=!open;$('clock').setAttribute('aria-expanded',String(open));if(open)$('closePanel').focus();else $('clock').focus();}
 function toggleClean(){clean=!clean;document.body.classList.toggle('clean',clean);$('restore').hidden=!clean;if(clean){setPanel(false);document.body.classList.add('active');setTimeout(()=>document.body.classList.remove('active'),2500);}}
 async function fullScreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{notify('当前窗口不支持全屏，请在独立浏览器中按 F11。');}}
 $('clock').onclick=$('settings').onclick=()=>setPanel($('panel').hidden);$('closePanel').onclick=()=>setPanel(false);$('pause').onclick=$('panelPause').onclick=togglePause;$('reset').onclick=()=>{resetCamera();init();};$('fullscreen').onclick=fullScreen;$('hide').onclick=$('restore').onclick=toggleClean;
@@ -267,9 +274,9 @@ let chronicleViewToken=0;
 async function refreshChronicle(){
  const token=++chronicleViewToken,id=worldId,events=await chronicleEvents();
  if(token!==chronicleViewToken||id!==worldId)return;
- archiveEvents=events;paintArchive();
+ archiveEvents=events;paintArchive();drawDigest();
 }
-$('civDetails').addEventListener('toggle',()=>{if($('civDetails').open)refreshChronicle();});
+$('civDetails').addEventListener('toggle',()=>{if(!$('panel').hidden&&$('civDetails').open)refreshChronicle();});
 $('openArchive').onclick=()=>setPanel(true,'archive');
 let worldListToken=0,worldListLimit=12,worldLogRecovery=null;
 async function refreshWorldHistory(){
@@ -355,16 +362,16 @@ addEventListener('keydown',e=>{
 addEventListener('pointermove',()=>{if(clean){document.body.classList.add('active');clearTimeout(window.cleanTimer);window.cleanTimer=setTimeout(()=>document.body.classList.remove('active'),2000);}});
 let paintedFrame=null;
 function animate(now){requestAnimationFrame(animate);const dt=last?Math.min((now-last)/1000,.1):0;last=now;if(document.hidden||hostPaused)return;
- if(dual){stepTwin(now,dt);return;} if(review)stepReview(dt);
+ if(dual){stepTwin(now,dt);return;} if(review)stepReview(dt);updateFilm(now);
  if(orientationGoal){const goal=orientationGoal;let diff=((goal.yaw-yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;yaw=cameraDamp(yaw,yaw+diff,dt);pitch=cameraDamp(pitch,goal.pitch,dt);roll=cameraDamp(roll,goal.roll,dt);if(Math.abs(diff)+Math.abs(pitch-goal.pitch)+Math.abs(roll-goal.roll)<.0001)orientationGoal=null;}
  if(!station&&!orientationGoal&&autoOrbit&&cameraMode!=='free'&&!pointers.size&&now-lastInteraction>12000&&now>returningUntil)yaw+=dt*.012;
  const b=basis();if(cameraMode==='free'){let move=dt*(keys.has('ShiftLeft')?2.5:.65);for(let k=0;k<3;k++){freePos[k]+=move*((Number(keys.has('KeyD'))-Number(keys.has('KeyA')))*b.right[k]+(Number(keys.has('KeyE'))-Number(keys.has('KeyQ')))*b.up[k]+(Number(keys.has('KeyS'))-Number(keys.has('KeyW')))*b.back[k]);}roll+=(Number(keys.has('KeyC'))-Number(keys.has('KeyZ')))*dt*.65;}
- if(ready&&!loading&&!stopped()&&!state?.reason){credit=playbackCredit(credit,dt,effectiveSpeed(),state.h);if(!busy&&credit>=1){let steps=Math.floor(credit);credit-=steps;busy=true;worker.postMessage({type:'advance',steps});}}
+ if(ready&&!loading&&!stopped()&&!state?.reason){credit=playbackCredit(credit,dt,effectiveSpeed(),state.h);if(!busy&&credit>=1){let steps=Math.floor(credit);credit-=steps;busy=true;worker.postMessage({type:'advance',steps,watch:$('autoSlow').checked||mode==='film'});}}
  if(now-lastSave>15000&&latestCheckpoint&&!loading&&!review){lastSave=now;const envelope=saveEnvelope();storageWrite(storageKeys.auto,envelope);worldLibrary.save(envelope);refreshSaveStatus();}
  const interval=1000/Math.min(fps,hostFps);if(now-lastRender<interval-.25)return;const renderDt=lastRender?Math.min((now-lastRender)/1000,.2):0;lastRender=now-((now-lastRender)%interval);
  // Avoid redrawing identical paused frames, particularly on software renderers.
  const still=paused&&!review||review&&!review.playing;
- const stamp=still&&rigReady&&!pointers.size?[review?.view||state,station,stationAz,stationTilt,stationZoom,siteLatitude,scene,yaw,pitch,roll,distance,...target,...freePos,cameraMode,cameraZoom,...cameraPan,bodyScale,frame,showTrails,showLabels,showStars,showPlanet,glow,trailLength,w,h,dpr,quality,bodyRenderer?.available,orbitAutoFrame,orbitDistance]:null;
+ const stamp=still&&rigReady&&!pointers.size?[review?.view||state,station,!!review,mode,stationAz,stationTilt,stationZoom,siteLatitude,siteLongitude,scene,yaw,pitch,roll,distance,...target,...freePos,cameraMode,cameraZoom,...cameraPan,bodyScale,frame,showTrails,showLabels,showStars,showPlanet,glow,trailLength,w,h,dpr,quality,bodyRenderer?.available,orbitAutoFrame,orbitDistance]:null;
  if(!canvasDirty&&stamp&&paintedFrame&&stamp.every((v,i)=>v===paintedFrame[i])&&cameraMode!=='free'){
    if(now-lastUI>300){ui();lastUI=now;}return;
  }
@@ -372,14 +379,14 @@ function animate(now){requestAnimationFrame(animate);const dt=last?Math.min((now
  const original=state,trace=history;
  if(review){state=review.view;history=review.trail;}
  try{
- if(station&&state&&!state.civilization.terminal){paintLand(ctx,state,w,h,siteLatitude,stationAz,stationTilt,stationZoom);}
+ if(station&&state&&!state.civilization.terminal){paintLand(ctx,state,w,h,siteLatitude,stationAz,stationTilt,stationZoom,siteLongitude,!!review||mode==='science');}
  else{
  ctx.fillStyle='#030405';ctx.fillRect(0,0,w,h);drawSky(b,now);
  if(state){updateCameraRig(renderDt,b,now);drawTrails(b,target);
   const points=[0,1,2].map(i=>({i,p:pointProject(relative(state.p,i,frame),b,target)})).sort((a,b)=>(b.p?.z||0)-(a.p?.z||0));
   const planetPosition=state.civilization.planet.p.map((v,k)=>v-(frame==='inertial'?0:state.p[Number(frame)*3+k])),planetQ=pointProject(planetPosition,b,target);
   points.push({i:3,p:planetQ});points.sort((a,b)=>(b.p?.z||0)-(a.p?.z||0));for(const {i,p}of points)if(i===3)drawPlanet(b,target);else drawSun(i,p,now);
-  if(bodyRenderer?.available){bodyRenderer.render({state,basis:b,origin:target,distance,freePos,free:cameraMode==='free',width:w,height:h,dpr,positions:[0,1,2].map(i=>relative(state.p,i,frame)).concat([planetPosition]),radii:[0,1,2,3].map(displayRadius),showPlanet,quality,ctx,presentation:bodyScale===0});} 
+  if(bodyRenderer?.available){bodyRenderer.render({state,basis:b,origin:target,distance,freePos,free:cameraMode==='free',width:w,height:h,dpr,positions:[0,1,2].map(i=>relative(state.p,i,frame)).concat([planetPosition]),radii:[0,1,2,3].map(displayRadius),showPlanet,quality,ctx,illumination:settlementLight(state.civilization),presentation:bodyScale===0});}
   if(showPlanet&&planetQ)orbitBadge(ctx,planetQ,planetQ.scale*displayRadius(3),state.civilization,state);
   if(!review&&twin&&!twin.reason&&Math.abs(twin.t-state.t)<1e-8){ctx.strokeStyle='#cddfea88';ctx.lineWidth=.8;ctx.setLineDash([2,3]);for(let i=0;i<3;i++){const p=pointProject(relative(twin.p,i,frame),b,target);if(p){ctx.beginPath();ctx.arc(p.x,p.y,10,0,Math.PI*2);ctx.stroke();}}ctx.setLineDash([]);}
  }

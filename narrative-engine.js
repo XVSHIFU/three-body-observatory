@@ -29,10 +29,13 @@ class NarrativeEngine{
   const year=t*1000,result=e.outcomes?this.pick(e.outcomes,o=>o.weight*(o.addProject?.45+(this.stats.knowledge+this.stats.resources+this.stats.cohesion)/250:1)):e,texts=result.texts;
   const choices=texts.map((text,index)=>({text,index})).filter(v=>texts.length===1||v.index!==this.variants[e.id]);
   const selected=this.pick(choices);this.variants[e.id]=selected.index;
+  const prior=c.schools&&weighted?{...this.stats}:null;
   this.effects(result.effects);if(result.addProject&&!this.projects.includes(result.addProject))this.projects.push(result.addProject);
   this.last[e.id]=year;this.recent.push(e.group);if(this.recent.length>5)this.recent.shift();
   const priority=weighted&&c.schools&&storyFavored(c.preference,e.group);
-  c.emit(t,`第${c.number}号文明：${selected.text}`+(priority?'（'+c.preference+'倾向令这类事件的选择权重提高至 2.2 倍。）':''),'civilization',{eventId:e.id,outcome:e.outcomes?e.outcomes.indexOf(result):0});
+  const changes=prior?Object.fromEntries(Object.keys(prior).map(k=>[k,this.stats[k]-prior[k]]).filter(([,v])=>v!==0)):{};
+  const decision=prior?{school:c.preference,weight:priority?2.2:1,group:e.group,changes,project:result.addProject||null}:null;
+  c.emit(t,`第${c.number}号文明：${selected.text}`,'civilization',{eventId:e.id,outcome:e.outcomes?e.outcomes.indexOf(result):0,...(decision?{decision}:{})});
   if(e.follow)this.jobs.push({id:e.follow,group:e.group,due:this.nextTick+4+Math.floor(this.random()*29)});
  }
  astronomy(c,sim,t){
