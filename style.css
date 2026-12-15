@@ -1,5 +1,5 @@
 @font-face{font-family:Rajdhani;src:url('data:font/otf;base64,__FONT__') format('opentype');font-display:swap}
-:root{color-scheme:dark;--ink:#f1f2ed;--muted:#a1b4c6;--faint:#8296ab;--line:#bedfff2e;--bg:#070f1b;--ice:#97dedf;--warm:#f3c48c;--num:Rajdhani,Consolas,monospace;--edge:clamp(24px,3.8vw,84px);--rail:94px}
+:root{color-scheme:dark;--ink:#f1f2ed;--muted:#a1b4c6;--faint:#8296ab;--line:#bedfff2e;--bg:#070f1b;--ice:#97dedf;--warm:#f3c48c;--num:Rajdhani,Consolas,"Noto Sans CJK SC","DejaVu Sans Mono",monospace;--edge:clamp(24px,3.8vw,84px);--rail:94px}
 *{box-sizing:border-box}body,html{margin:0;overflow:hidden;background:#02050c;color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
 [hidden]{display:none!important}button,input,select,textarea{font:inherit;color:inherit}button,select{cursor:pointer}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:transparent;min-height:36px;padding:5px 10px;color:#b8cada;border-radius:7px;transition:background .18s,color .18s}button:hover{color:white;background:#b8e1ff14}button:active{background:#b8e1ff27}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--ice);outline-offset:3px}button:disabled{opacity:.38;cursor:default}button[aria-pressed=true]{color:var(--ice);background:#83cfda19}
 svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;flex:none}small{color:var(--muted)}
@@ -321,3 +321,16 @@ body.chartReview #research{display:block}
  #review #reviewTitle{font-size:11px}
 }
 @media(max-width:363px){.ground #siteChooser #stationLabel{font-size:9px}#review #sequence{font-size:11px;padding:3px}}
+
+.ground #aerial[aria-pressed=true]{background:#b1f2ec;color:#081b29}
+@media(max-width:860px){
+ .ground #stationView:has(#aerial:not([hidden])){max-width:min(54vw,246px)}
+ .ground .stationActions:has(#aerial:not([hidden])){gap:3px}
+ .ground .stationActions:has(#aerial:not([hidden])) :is(button,select){padding-inline:4px}
+ .ground .stationActions:has(#aerial:not([hidden])) select{flex:1;max-width:120px}
+ .ground #stationView:has(#aerial:not([hidden])) #siteRecord{display:block;font-size:10px;line-height:1.55}
+}
+@media(max-width:345px) and (orientation:portrait){
+ .ground.reviewing #worldYear{font-size:11px;gap:1px}
+ .ground.reviewing #yearNumber{font-size:18px}
+}

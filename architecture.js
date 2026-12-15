@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.js';
 
 // Architecture is merged into static batches. The last component in material
 // describes what a surface is made of. Light, frost and dust are evaluated later.
-const stone=1,steel=2,brass=3,dark=4,lamp=5,lens=6,windows=7,ceramic=8,rock=9,plate=10;
+const stone=1,steel=2,brass=3,dark=4,lamp=5,lens=6,windows=7,ceramic=8,rock=9,plate=10,glazing=14;
 const tau=Math.PI*2,V=T.Vector3;
 function finish(p,n,tag,idx){
  const geo=new T.BufferGeometry();
@@ -37,12 +37,15 @@ export function basin(field,quality){
  // Shadows only need the near field. Reuse the same vertex positions but
  // traverse the surface on a sparser grid for the distant casters.
  const depth=[],stride=2;
- for(let i=stride;i*cols*6<=closeCount;i+=stride){
+ let shadowCount=0;
+ for(let i=stride;i<=rows;i+=stride){
   for(let j=0;j<cols;j+=stride){
    const a=(i-stride)*cols+j,b=(i-stride)*cols+(j+stride)%cols;
    depth.push(a,b,a+stride*cols,b,b+stride*cols,a+stride*cols);
   }
+  if(i*cols*6<=closeCount)shadowCount=depth.length;
  }
+ g.userData.shadowCount=shadowCount;
  g.userData.shadowIndex=new T.BufferAttribute(new (p.length/3>65535?Uint32Array:Uint16Array)(depth),1);
  g.userData.nearCount=nearCount;
  return g;
@@ -52,7 +55,7 @@ export function basin(field,quality){
 class Builder{
  constructor(field,key){
   this.p=[];this.n=[];this.tag=[];this.idx=[];this.origin=new V();this.axis=new T.Quaternion();
-  this.cache=new Map();this.field=field;this.key=key;this.blocks=[];this.role=0;this.dust=[];
+  this.cache=new Map();this.field=field;this.key=key;this.blocks=[];this.role=0;this.dust=[];this.contacts=[];
  }
  rand(){return this.field.hash(++this.key);}
  anchor(x,y,z,heading=0){
@@ -65,13 +68,31 @@ class Builder{
   const v=new V(x,0,z).applyQuaternion(this.axis).add(this.origin);
   this.blocks.push([this.p.length/3,v.x,v.z,delay,this.role*(wide?2:1)]);
  }
+ impact(x,z,delay,wide=false){
+  this.block(x,z,delay,wide);
+  if(this.role===1){
+   const [,px,pz]=this.blocks.at(-1);
+   this.dust.push(px,delay,pz);
+  }
+ }
  endBlock(){
   if(this.role)this.blocks.push([this.p.length/3,0,0,0,0]);
   this.role=0;
  }
  emit(g,pos,scale,rotation,material,tone=1){
-  const offset=this.p.length/3;
+  const offset=this.p.length/3,first=this.idx.length;
   const q=rotation.premultiply(this.axis),translation=pos.applyQuaternion(this.axis).add(this.origin);
+  // Bake local occlusion and lamp pools only when assembling a new
+  // settlement. The light level itself is driven by the current sample.
+  if(this.record&&this.role>=0){
+   const x=translation.x-this.origin.x,z=translation.z-this.origin.z;
+   const size=Math.max(scale.x,scale.z);
+   if((material===stone||material===steel||material===windows)&&translation.y-scale.y*.5< -17&&size<28)
+    this.contacts.push([x,z,Math.min(15,1.42*size+1.1),1,142]);
+   if((material===lamp||material===lens||material===windows||material===glazing)&&size<32)
+    this.contacts.push([x,z,Math.min(14,4+size*.91),material===lens||material===glazing?3:2,
+     material===glazing?132:material===windows?23:39]);
+  }
   const {position,normal}=g.attributes;
   const v=new V();
   for(let j=0;j<position.count;j++){
@@ -83,6 +104,12 @@ class Builder{
   }
   if(g.index)for(const i of g.index.array)this.idx.push(offset+i);
   else for(let j=0;j<position.count;j++)this.idx.push(offset+j);
+  // Omit trim and sub-texel details from the wide shadow map. The
+  // standing and fallen sections retain their original vertex attributes.
+  if(this.casters&&material!==lamp&&material!==lens
+     &&Math.min(scale.x,scale.z)>.56&&scale.y>.51){
+   for(let i=first;i<this.idx.length;i++)this.casters.push(this.idx[i]);
+  }
  }
  shape(key,create){
   if(!this.cache.has(key))this.cache.set(key,create());
@@ -117,6 +144,7 @@ class Builder{
  build(){
   for(const g of this.cache.values())g.dispose();
   const geo=finish(this.p,this.n,this.tag,this.idx);
+  geo.userData.contacts=this.contacts;
   if(this.blocks.length){
    const attr=new Float32Array(this.p.length/3*4);
    this.blocks.forEach(([start,x,z,delay,role],k)=>{
@@ -132,14 +160,59 @@ class Builder{
  }
 }
 
+// Three irregular strata share corners at each fracture. Keep face
+// normals discontinuous across strata so the bevels catch grazing light.
+function ledge(field,index){
+ const points=[],layers=[[],[],[]],sides=6+index%3;
+ for(let i=0;i<sides;i++){
+  const k=index*101+i*5,angle=(i+.36*field.hash(k+2))*tau/sides;
+  const radius=.72+.52*field.hash(k+1),x=Math.cos(angle)*radius,z=Math.sin(angle)*radius;
+  const cut=.42+.43*field.hash(k+3);
+  layers[0].push([x,-.77,z]);
+  layers[1].push([x*.98,.31+.26*field.hash(k+4)+x*.17,z*.94]);
+  layers[2].push([x*cut-.14,.71+.21*x+.085*field.hash(k+5),z*cut]);
+ }
+ for(let i=0;i<sides;i++){
+  const j=(i+1)%sides;
+  for(let level=0;level<2;level++){
+   const a=layers[level],b=layers[level+1];
+   points.push(...a[i],...b[i],...b[j],...a[i],...b[j],...a[j]);
+  }
+  points.push(...layers[2][j],...layers[2][i],-.12,.765,0);
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.computeVertexNormals();
+ return g;
+}
 export function station(field,quality){
  const b=new Builder(field,field.seed*1789+414);
- // Basalt shelf, nearby scree and a ring of eroded monoliths in the valley.
- for(let i=0;i<(quality==='eco'?310:680);i++){
-  const angle=b.rand()*tau,r=5.7+Math.pow(b.rand(),1.24)*34,x=Math.sin(angle)*r,z=-Math.cos(angle)*r;
-  const scale=(.06+b.rand()**4*.62)*(r>13?2.3:1);
-  b.rubble(x,field.height(x,z)-scale*.15,z,scale,.54+b.rand()*.7);
+ // Bedrock breaks into slanted ledges and smaller scree. Only the
+ // largest pieces cast far shadows. Contact darkening anchors each chip.
+ const count=quality==='eco'?105:175;
+ for(let i=0;i<count;i++){
+  b.key=field.seed*1789+414+i*1501;
+  const ang=b.rand()*tau,r=6.4+b.rand()**1.52*26,x=r*Math.sin(ang),z=-r*Math.cos(ang);
+  const strike=.42+.67*field.noise(x*.09,z*.09)+.38*b.rand();
+  const big=.11+b.rand()**3.25*(r>15?1.64:.7);
+  const n=1+Math.floor(b.rand()*4.5);
+  for(let k=0;k<n;k++){
+   const size=big*(k?(.1+.46*b.rand()):1);
+   const dx=k?big*(b.rand()-.5)*4.67:0,dz=k?big*(b.rand()-.5)*2.32:0;
+   const u=x+dx*Math.cos(strike)-dz*Math.sin(strike),v=z+dx*Math.sin(strike)+dz*Math.cos(strike);
+   if(Math.hypot(u,v)<5.52)continue;
+   const y=field.height(u,v);
+   const tone=.74+b.rand()*.54;
+   if(size>.24){
+    const index=Math.floor(b.rand()*11);
+    const block=b.shape('ledge'+index,()=>ledge(field,index));
+    b.place(block,u,y-size*.17,v,size,size*(.47+.47*b.rand()),size*(.53+.37*b.rand()),rock,[.07,-strike,.19],tone);
+   }else{
+    b.place(b.shape('chip',()=>new T.IcosahedronGeometry(1,0)),u,y,v,size,size*.39,size*.65,rock,[.16,-strike,.14],tone);
+   }
+   b.contacts.push([u,v,.11+size*1.69,0,221]);
+  }
  }
+ const endOfScree=b.idx.length;
  b.key=field.seed*1789+8124;
  for(let i=0;i<(field.type===2?74:40);i++){
   const a=b.rand()*tau,d=191+b.rand()*138,x=Math.sin(a)*d,z=-Math.cos(a)*d,y=field.height(x,z);
@@ -196,7 +269,9 @@ export function station(field,quality){
  b.cylinder(0,3.94,0,.2,.098,brass,1,6);
  b.cylinder(0,4.234,0,.156,.51,steel,.2,6);
  b.cylinder(0,4.53,0,.045,.21,brass,.25,6);
- return b.build();
+ const g=b.build();
+ g.userData.endOfScree=endOfScree;
+ return g;
 }
 
 function citadel(b,stage,ruin){
@@ -280,15 +355,23 @@ function precinct(b,r,ruin,stage){
 function town(b,site){
  const {stage,ruin,owner,bearing}=site;
  const d=119+owner%3*7,x=d*Math.sin(bearing),z=-d*Math.cos(bearing),level=-18.15;
- b.key=owner*15371+b.field.seed*173;
+ b.key=owner*15371+b.field.worldSeed*173;
  b.anchor(x,level,z,bearing);
+ if(site.plan!=='ring'){
+  if(site.plan==='vault')vaultCity(b,site);else bridgeCity(b,site);
+  if(stage>=2){
+   shuttleLine(b,site);
+   if(!ruin)airIntakes(b);
+  }
+  return;
+ }
  b.block(0,0,.73);
  citadel(b,stage,ruin);
  const districts=stage===0?2:Math.min(6,stage+3);
  const span=stage===0?25:22+districts*7.3;
  precinct(b,span,ruin,stage);
  // Collapsing walls must not reseed the intact floor plans.
- b.key=owner*15371+b.field.seed*173+4242;
+ b.key=owner*15371+b.field.worldSeed*173+4242;
  for(let j=0;j<districts;j++){
   const r=(stage===0?10:19)+j*7.5;
   const n=6*Math.max(2,Math.floor(.138*r));
@@ -298,11 +381,7 @@ function town(b,site){
    const dx=r*Math.sin(a),dz=r*Math.cos(a);
    const h=(2.6+(stage+1)*4.32*b.rand()**2.53)*(1.28-.88*j/districts),size=1.79+b.rand()*1.18;
    const type=b.rand(),tone=.66+b.rand()*.62;
-   b.block(dx,dz,.025+.674*b.field.hash(i+301*j+owner*1169));
-   if(b.role===1){
-    const [,x,z,delay]=b.blocks.at(-1);
-    b.dust.push(x,delay,z);
-   }
+   b.impact(dx,dz,.025+.674*b.field.hash(i+301*j+owner*1169));
    if(ruin){
     const broken=1.3+h*.44;
     b.box(dx,broken*.5-1.2,dz,2.2,broken+2.41,size,rock,[type*.69,a,-.16],tone);
@@ -414,6 +493,10 @@ function town(b,site){
   b.box(x,4.97,z,1.93,.4,1.64,brass,a);
  }
 
+ airIntakes(b);
+}
+
+function airIntakes(b){
  // Paired air intakes, with covered access ways into the inner precinct.
  for(const side of [-1,1]){
   const x=side*30;
@@ -429,10 +512,226 @@ function town(b,site){
  }
 }
 
+// Both settlements have a short rail shuttle. Centre and orientation are
+// shared by the actual viaduct and the animated car, including after a seek.
+function viaduct(site){
+ return site.plan==='vault'?{z:13,span:54}:{z:6,span:52};
+}
+export function positionTransit(mesh,site,time){
+ const d=119+site.owner%3*7,angle=site.bearing;
+ const sin=Math.sin(angle),cos=Math.cos(angle);
+ let x=0,z=0;
+ if(site.plan==='ring'){
+  mesh.rotation.y=(time*10.1)%tau;
+ }else{
+  const line=viaduct(site);
+  z=line.z;x=(line.span-10)*Math.sin(time*8.2);
+  mesh.rotation.y=-angle;
+ }
+ mesh.position.set(d*sin+x*cos-z*sin,-18.15,-d*cos+x*sin+z*cos);
+}
+function shuttleLine(b,site){
+ const {z,span}=viaduct(site);
+ for(let k=-5;k<=5;k++){
+  const x=k*span/5;
+  b.block(x,z,.55+.12*b.field.hash(k+789),true);
+  if(site.ruin){
+   b.box(x,-1.6,z,1.86,6.7,1.8,rock,[0,.1,.08]);
+   if(k%2)b.box(x,1.1,z,span*.19,.71,3.28,steel,[.24,0,.12]);
+   continue;
+  }
+  b.box(x,5.67,z,span*.202,.73,3.6,steel);
+  b.box(x,6.11,z,span*.202,.21,2.69,brass);
+  b.box(x,5.63,z+1.82,span*.19,.16,.14,lens);
+  if(k!==0)b.box(x,.4,z,1.1,10.3,1.35,ceramic);
+  if(Math.abs(k)===5){
+   b.box(x,1,z,6.54,9.16,6.3,windows);
+   b.box(x,5.89,z,7.33,.5,7.25,ceramic);
+  }
+ }
+}
+
+// A shared pressure door slides up from the sill as conditions deteriorate.
+function airlock(b,x,z,width=3.3){
+ for(const k of [-1,1])b.box(x+k*(.5*width+.31),1.75,z,.7,5.9,1.8,steel);
+ b.box(x,4.65,z,width+1.56,.52,1.88,ceramic);
+ b.box(x,4.24,z+.95,width,.2,.26,lens);
+ b.box(x,2.31,z,width,4.08,.77,13);
+}
+function fallen(b,x,z,r,key){
+ const hash=b.field.hash;
+ for(let i=0;i<6;i++){
+  const a=i*tau/6+hash(key+9),size=r*(.31+.14*hash(key+i));
+  const u=x+r*.56*Math.sin(a),v=z+r*.56*Math.cos(a);
+  b.rubble(u,.12,v,size,.67);
+  if(!(i%2))b.box(u,.2,v,.76,2.6+size,size,steel,[.31,a,.44]);
+ }
+}
+// A district consists of individual pressure vessels on octagonal plinths.
+// Their access tubes share a service deck and a separate transverse railway.
+function vaultCity(b,site){
+ const {stage,ruin}=site;
+ const size=stage===0?.53:stage===1?.79:1;
+ const modules=[[0,-15,19],[-35,-20,12],[35,-20,12],[-14,34,10],[14,34,10]];
+ if(stage>=1)modules.push([-39,31,8.4],[39,31,8.4]);
+ if(stage>=2)modules.push([-51,0,7.3],[51,0,7.3],[-18,-43,8],[18,-43,8]);
+ if(stage>=3)modules.push([-48,-39,6.4],[48,-39,6.4],[0,-52,8.4]);
+ b.block(0,0,.69,true);
+ b.box(0,-1.66,6*size,112*size,5.6,5*size,stone);
+ b.box(0,1.31,6*size,112*size,.36,4.33*size,steel);
+ for(let i=0;i<modules.length;i++){
+  const [x,z,r]=modules[i].map(v=>v*size);
+  const main=i===0,delay=main?.68:.04+.54*b.field.hash(i+429);
+  const height=(main?6.8:3.85)*size;
+  b.impact(x,z,delay,true);
+  const direction=z<6*size?1:-1;
+  const end=z+direction*r*.92,run=Math.abs(6*size-end),mid=(end+6*size)*.5;
+  b.box(x,-1.76,mid,3.87*size,6.18,run,stone);
+  if(run>6*size&&!ruin){
+   b.box(x,2.55,mid,3.2*size,2.6,run,windows);
+   b.box(x,3.93,mid,3.6*size,.26,run,ceramic);
+   b.box(x,4.1,mid,.17,.18,run,lens);
+  }
+  b.cylinder(x,-2.3,z,r*1.22,5.14,stone,.945,12);
+  if(ruin){
+   b.cylinder(x,.62,z,r*1.07,1.11,steel,.89,12);
+   b.ring(x,1.79,z,r,.52,ceramic,[1.5,.25,.22],3.12);
+   fallen(b,x,z,r,312+i*8);
+   continue;
+  }
+  const lift=height+r*.84;
+  b.cylinder(x,height*.5,z,r*1.05,height,windows,.97,16);
+  b.cylinder(x,height-.67,z,r*1.085,.77,ceramic,1,24);
+  b.cylinder(x,height-.15,z,r*1.052,.25,lens,1,24);
+  b.dome(x,height,z,r,r*.84,glazing);
+  const ribs=main?14:8;
+  for(let k=0;k<ribs;k++){
+   const a=tau*k/ribs,dx=Math.sin(a),dz=Math.cos(a);
+   b.beam([x+dx*r*1.15,.1,z+dz*r*1.15],[x+dx*r,height,z+dz*r],r*.074,steel);
+   const rib=t=>[x+dx*r*Math.cos(t),height+r*.84*Math.sin(t),z+dz*r*Math.cos(t)];
+   for(let j=0;j<5;j++)b.beam(rib(j*.291),rib((j+1)*.291),main?.46:.31,ceramic);
+  }
+  b.cylinder(x,lift-.12,z,r*.183,.72,brass,1,12);
+  b.cylinder(x,lift+.3,z,r*.127,.29,lens,1,12);
+  if(main){
+   // Suspended polar instrument above the central habitat.
+   for(const side of [-1,1]){
+    b.beam([x+side*r*.6,height+r*.65,z],[x+side*r*.14,lift+r*.47,z],.94,ceramic);
+    b.beam([x+side*r*.51,height+r*.66,z],[x+side*r*.105,lift+r*.47,z],.27,lens);
+   }
+   b.cylinder(x,lift+r*.46,z,r*.22,.75,steel,.88,12);
+   b.cylinder(x,lift+r*.46+1.35,z,.85,2.68,brass,.33,8);
+   b.cylinder(x,lift+r*.46+2.78,z,.41,.37,lamp,1,8);
+  }
+  if(z>13*size&&i<5){
+   const front=z+r*1.04;
+   airlock(b,x,front,3.5*size);
+   for(let j=0;j<3;j++){
+    b.box(x,-1.15-.12*j,front+1.56+j,5.4*size+j*.59,3.21,1.12,stone);
+    for(const side of [-1,1])b.box(x+side*(2.42*size+j*.29),.49-.12*j,front+1.56+j,.31,.17,.67,lamp);
+   }
+  }
+ }
+ // Terraced roof gardens flank the lift towers and fill the interstices.
+ if(stage>=2)for(const k of [-1,1])for(let j=0;j<4;j++){
+  const x=k*(9+j*5.15),z=1.15;
+  b.impact(x,z,.19+.083*j);
+  const h=ruin?1.5:3.4+j*.81;
+  b.box(x,h*.5-2,z,4.82,h+4,5.81,ruin?stone:windows);
+  b.box(x,h+.21,z,4.91,.43,6.02,ceramic);
+  if(!ruin)b.box(x,h+.53,z,3.64,.26,4.86,glazing);
+ }
+}
+
+// Two terraced banks joined by a suspended deck. The small first camp
+// keeps the bridge and two pylons, then grows outwards along the banks.
+function bridgeCity(b,site){
+ const {stage,ruin}=site;
+ const scale=stage===0?.63:stage===1?.81:1;
+ const gap=18*scale,span=52*scale,z=6;
+ const top=(stage===0?23:stage===1?29:36+Math.min(9,stage))*scale;
+ for(const side of [-1,1]){
+  const x=gap*side;
+  b.impact(x,z,side<0?.61:.73,true);
+  if(ruin){
+   b.box(x,1.56,z,5.3,9,6.45,stone,[.2,.08,.23]);
+   fallen(b,x,z,7,531);
+  }else{
+   for(const k of [-1,1]){
+    const foot=[x+side*2,0,z+k*4.62],peak=[x-side*2,top,z+k*1.94];
+    b.beam(foot,peak,2.17,ceramic,1.79);
+    b.beam([x+side*2+.44,0,z+k*5.72],[x-side*2+.44,top,z+k*3.11],.46,lens);
+    b.cylinder(peak[0],top+1,peak[2],.62,2.16,brass,.28,6);
+    b.cylinder(peak[0],top+2.18,peak[2],.26,.3,lamp,1,6);
+   }
+   b.box(x-side*2,top-.44,z,3.31,1.6,6.82,steel);
+   b.box(x-side*2,top-.36,z,3.49,.48,7.18,lamp);
+   b.box(x+side,top*.32,z,2.63,1.42,8.54,brass);
+   for(let i=1;i<7;i++){
+    const far=i*5.13*scale;
+    for(const end of [-1,1]){
+     if(end<0&&far>gap)continue;
+     const p=x+end*side*far;
+     b.beam([x-side*1.8,top*(.97-i*.054),z+2.33],[p,5.22,z+3.1],.18,brass);
+    }
+   }
+  }
+  const rows=stage<2?6:7;
+  for(let j=0;j<rows;j++){
+   const offset=z+(j-2.5)*10.6*scale;
+   for(let i=0;i<(stage===0?3:4);i++){
+    const u=side*(15+i*9.3)*scale,v=offset+(i%2?1.31:0);
+    if(Math.abs(v-z)<6.7||stage>=2&&Math.abs(v)<6&&Math.abs(Math.abs(u)-30)<8)continue;
+    const key=100+site.owner*997+i*37+j*193+side*9;
+    const height=(5+4*i+9*b.field.hash(key)+stage*.8)*scale*(offset>z?.65:1);
+    const width=7.76*scale,levels=stage===0?2:3+i%2;
+    b.impact(u,v,.043+.59*b.field.hash(key+11));
+    b.box(u,-2,v,width+1,5.3,8.84*scale,stone);
+    if(ruin){fallen(b,u,v,width*.54,key);continue;}
+    for(let f=0;f<levels;f++){
+     const h=height/levels,base=.45+f*h,dx=u+side*f*.32;
+     b.box(dx,base+h*.5,v,width-f*.81,h,7.11*scale,windows);
+     b.box(dx,base+h,v,width-f*.81+.41,.39,7.71*scale,ceramic);
+     b.box(dx-side*(width-f*.81)*.52,base+h-.62,v,.2,.32,6.75*scale,lamp);
+    }
+    b.box(u+side*width*.39,height*.54,v,1.3,height*1.14,5.85*scale,brass);
+    b.box(u,height+.86,v,width*.51,1.24,3.21,dark);
+    if(i===0||b.field.hash(key+26)>.68){
+     const mast=2.8+5*b.field.hash(key+75);
+     b.cylinder(u,height+1.4+mast/2,v,.21,mast,steel,.4,5);
+     b.cylinder(u,height+1.43+mast,v,.21,.34,lamp,1,5);
+    }else{
+     b.box(u,height+1.57,v,width*.46,.25,2.93,glazing,[.16,0,0]);
+    }
+   }
+  }
+  b.block(side*31*scale,z,.51,true);
+  b.box(side*31*scale,-1.82,z,40*scale,5.4,8.75,stone);
+  if(!ruin)airlock(b,side*35*scale,z+4.34);
+ }
+ b.block(0,z,.65,true);
+ if(!ruin){
+  for(let i=0;i<18;i++){
+   const u=(i-8.5)*span/9;
+   b.box(u,4.19,z,span/9+.01,1.4,7.15,steel);
+   b.box(u,4.89,z,span/9+.01,.38,7.43,lamp);
+   b.box(u,5.18,z,span/9+.01,.31,7.36,stone);
+   for(const side of [-1,1]){
+    b.box(u,5.36,z+side*3.53,span/9,.23,.26,lens);
+    b.box(u,5.36,z+side*1.96,span/13,.1,.15,brass);
+   }
+  }
+  for(let i=-4;i<=4;i++)if(Math.abs(i)>1)b.box(i*span/4,-.28,z,3,8.5,4.9,stone);
+  if(stage<2)for(let i=-11;i<=11;i++)b.box(i*span/12,5.69,z+3.34,.27,.89,.27,lens);
+ }else for(const s of [-1,1])b.box(s*span*.73,1.7,z,span*.62,1.71,7,steel,[0,0,s*.16]);
+}
+
+
 export function sites(field,local){
- const b=new Builder(field,741);
+ const b=new Builder(field,741);b.casters=[];
  for(const info of local.settlements){
-  if(field.type===1){
+  b.record=!info.ruin;
+  if(field.type===1&&info.plan==='ring'){
    // The city sits on a low artificial island. It survives the buildings.
    const {owner,stage,bearing}=info,d=119+owner%3*7;
    const r=stage===0?25:22+Math.min(6,stage+3)*7.3;
@@ -444,6 +743,7 @@ export function sites(field,local){
    b.role=-1;town(b,{...info,ruin:true});b.endBlock();
   }else town(b,info);
  }
+ b.record=false;
  for(const f of local.facilities){
   const d=73,az=f.bearing;
   b.anchor(d*Math.sin(az),-18,-d*Math.cos(az),az);
@@ -465,12 +765,22 @@ export function sites(field,local){
  if(!b.idx.length)return null;
  const geo=b.build();
  if(b.dust.length)geo.userData.impacts=b.dust;
+ geo.userData.casters=b.casters;
  return geo;
 }
 
 // Cars share a single rigid transform, independently of the static buildings.
-export function transit(field,stage){
- const b=new Builder(field,384),r=22+Math.min(6,stage+3)*7.3+2.92;
+export function transit(field,site){
+ const b=new Builder(field,384),r=22+Math.min(6,site.stage+3)*7.3+2.92;
+ if(site.plan!=='ring'){
+  for(let i=-2;i<=2;i++){
+   b.box(i*3.86,7,0,3.73,1.56,1.83,ceramic);
+   b.box(i*3.86,7.19,0,3.52,.73,1.89,lens);
+   b.box(i*3.86,7.84,0,3.51,.24,1.69,steel);
+   if(Math.abs(i)===2)b.box(i*4.81,7,0,.24,.39,1.21,lamp);
+  }
+  return b.build();
+ }
  for(let j=0;j<3;j++)for(let i=0;i<4;i++){
   const a=j*tau/3+i*4.02/r;
   const x=Math.sin(a)*r,z=Math.cos(a)*r;

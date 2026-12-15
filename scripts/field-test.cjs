@@ -15,6 +15,9 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   const click=async selector=>{await p.locator(selector).click();await paint()};
   const at=async t=>assert.equal(await p.evaluate(()=>review.view.t),t);
   await p.goto(entry);await p.waitForFunction(()=>ready&&state?.t===5.2);
+  await p.evaluate(()=>document.fonts.ready.then(()=>true));
+  assert.match(await p.innerText('#yearNumber'),/5200/);
+  assert.match(await p.innerText('#temperatureNumber'),/\d/);
   const kept=await p.evaluate(()=>structuredClone(latestCheckpoint));
   if(!process.env.NOGL){
    const samples=await p.evaluate(()=>{
@@ -47,13 +50,13 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   if(!process.env.NOGL){
    const test=await p.evaluate(()=>{
     if(!terrainView||terrainFailed)return null;
-    const {u,basin,target}=terrainView;
+    const {u,basin,target,depthBasin}=terrainView;
     const power=u.contribution.value;
-    return {triangles:basin.geometry.index.count/3,depth:target.depthTexture.isDepthTexture,
+    return {triangles:basin.geometry.index.count/3,reduced:depthBasin.index.count/3,depth:target.depthTexture.isDepthTexture,
       visible:u.skySun.value.every(s=>s.z>0&&s.x>0&&s.x<1&&s.y>0&&s.y<1),
       fraction:power[1]/power.reduce((a,b)=>a+b,0),warm:u.heat.value};
    });
-   assert.ok(test&&test.triangles>50000&&test.depth&&test.visible,JSON.stringify(test));
+   assert.ok(test&&test.triangles>50000&&test.reduced>0&&test.reduced<test.triangles&&test.depth&&test.visible,JSON.stringify(test));
    assert.equal((test.fraction*100).toFixed(1),'99.5');assert.equal(test.warm,1);
   }
   const scrub=async n=>{
@@ -96,12 +99,27 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   assert.match(await p.innerText('#siteRecord'),/遗迹/);await shot('ruin');
   await click('#newTown');await at(9.6518);await shot('rebuilt');
   assert.equal(await p.locator('#destination option').count(),3);
+  assert.match(await p.innerText('#siteRecord'),/桥城/);
+  assert.equal(await p.locator('#aerial').isVisible(),!process.env.NOGL);
+  if(!process.env.NOGL){
+   await click('#aerial');
+   assert.equal(await p.getAttribute('#aerial','aria-pressed'),'true');
+   assert.deepEqual(await p.evaluate(()=>[stationAerial,terrainView.u.overhead.value]),[2,1]);
+   const eye=()=>p.evaluate(()=>terrainView.u.eye.value.toArray());
+   const from=await eye();
+   await p.mouse.move(640,360);await p.mouse.down();await p.mouse.move(780,415);await p.mouse.up();await paint();
+   assert.notDeepEqual(await eye(),from);
+   await shot('bridgeAbove');
+  }
   await p.selectOption('#destination','city1');assert.match(await p.innerText('#siteRecord'),/遗迹/);
+  assert.match(await p.innerText('#siteRecord'),/环城/);
+  assert.equal(await p.evaluate(()=>stationAerial),0);
   await click('#backLive');await click('#archiveNow');await click('#playWinter');
   let sameCity;
   for(const [id,time,phase] of [['dormant',4.6132,'休眠守望'],['awaken',32.3846,'地表建设'],['sleepAgain',32.8972,'休眠守望']]){
    await click('#'+id);await at(time);assert.match(await p.innerText('#reviewText'),new RegExp(phase));
    assert.equal(await p.evaluate(()=>review.view.civilization.number),1);
+   assert.match(await p.innerText('#siteRecord'),/穹顶城/);
    assert.equal(await p.evaluate(()=>settlementLight(review.view.civilization)>0),id==='awaken');await shot(id);
    if(!process.env.NOGL){
     const site=await p.evaluate(()=>[terrainFailed,terrainView.town.geometry.uuid,terrainView.u.lit.value>0]);
@@ -111,10 +129,10 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   await click('#dormant');await click('#sequence');await scrub(500);
   assert.match(await p.innerText('#siteRecord'),/防护闸闭合/);
   if(!process.env.NOGL){
-   const train=()=>p.evaluate(()=>terrainView.service.rotation.y);
-   const angle=await train();
-   await scrub(575);assert.notEqual(await train(),angle);
-   await scrub(500);assert.equal(await train(),angle);
+   const train=()=>p.evaluate(()=>terrainView.service.position.x);
+   const offset=await train();
+   await scrub(575);assert.notEqual(await train(),offset);
+   await scrub(500);assert.equal(await train(),offset);
    assert.ok(await p.evaluate(()=>terrainView.service.visible&&terrainView.u.shutters.value>.4&&terrainView.u.shutters.value<.7));
   }
   await scrub(1000);
@@ -124,17 +142,24 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   await click('#backLive');assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
   await click('#landNow');
   await p.selectOption('#destination','city1');
+  if(!process.env.NOGL)await click('#aerial');
   for(const site of ['1','2','3']){
    await p.selectOption('#regionSite',site);await paint();
    assert.equal(await p.inputValue('#destination'),'city1');
    if(!process.env.NOGL){
     assert.equal(await p.evaluate(()=>terrainView.u.terrain.value),+site);
+    assert.deepEqual(await p.evaluate(()=>[stationAerial,terrainView.u.overhead.value]),[1,1]);
     if(site==='1')assert.ok(await p.evaluate(()=>terrainView.u.reflection.value?.isRenderTargetTexture));
    }
   }
   await click('#archiveNow');await click('#playCase');await click('#skyView');
   assert.equal(await p.inputValue('#regionSite'),'0');
+  assert.equal(await p.evaluate(()=>stationAerial),0);
   await click('#backLive');assert.equal(await p.inputValue('#regionSite'),'3');
+  if(!process.env.NOGL){
+   assert.deepEqual(await p.evaluate(()=>[stationAerial,terrainView.u.overhead.value]),[1,1]);
+   await click('#aerial');assert.equal(await p.evaluate(()=>stationAerial),0);
+  }
   assert.equal(await p.inputValue('#destination'),'city1');
   assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
   await p.selectOption('#regionSite','0');await click('#orbitNow');
@@ -162,7 +187,22 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
     assert.deepEqual(blocked,[],'Giant sun overlaps a control at '+width);
    }
    if(width<height){await click('#orbitNow');await shot('orbit'+width);}
-   await click('#newTown');await click('#backLive');await click('#archiveNow');
+   await click('#newTown');
+   if(!process.env.NOGL){
+    await click('#aerial');
+    if(width===360){await p.setViewportSize({width:320,height:568});await paint();}
+    const fits=await p.evaluate(()=>{
+     const u=terrainView.u,card=document.getElementById('review').getBoundingClientRect();
+     const focus=u.aperture.value*innerHeight;
+     // The front bank extends about 0.39 focal lengths below the target.
+     const y=innerHeight*(1-u.lens.value.w)+focus*.39;
+     const x=innerWidth*u.principalX.value+focus*.45;
+     return stationAerial===2&&u.overhead.value===1&&(y<card.top||x<card.left);
+    });
+    assert.ok(fits,'Bridge overlaps the review at '+p.viewportSize().width);
+    if(width===360)await p.setViewportSize({width,height});
+   }
+   await click('#backLive');await click('#archiveNow');
    await p.waitForFunction(()=>document.querySelector('#allEvents li'));
    const dimensions=await p.evaluate(()=>[...document.querySelectorAll('#panel,.panel-content,#allEvents li span')].map(el=>[el.scrollWidth,el.clientWidth]));
    assert.ok(dimensions.every(([sw,cw])=>!cw||sw<=cw+2),JSON.stringify(dimensions));

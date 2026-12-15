@@ -1,6 +1,6 @@
 // Observation UI. Live state, replay records and twin workers have separate lifetimes.
 let review=null,dual=null,liveFrames=[],archiveEvents=[],cameraTracking=null,deferredAction=null;
-let mode='quiet',station=false,stationAz=1.13,stationTilt=0,stationZoom=1,siteLatitude=28;
+let mode='quiet',station=false,stationAz=1.13,stationTilt=0,stationZoom=1,stationAerial=0,siteLatitude=28;
 let slowUntil=0,manualUntil=0,lastCut=0,unreadBase=0,railStamp='',returnTo=null;
 const specimenFrames=specimen.frames.map(row=>Object.fromEntries(specimen.keys.map((k,i)=>[k,row[i]])));
 const winterFrames=winter.frames.map(row=>Object.fromEntries(winter.keys.map((k,i)=>[k,row[i]])));
@@ -33,11 +33,11 @@ if(['900','3000','6000'].includes(displayOptions.limit))$('bufferLimit').value=d
 $('autoSlow').checked=displayOptions.slow===true;
 $('schools').checked=displayOptions.schools===true;
 function cameraHold(){
- return {view:structuredClone(saveEnvelope().view),lat:siteLatitude,lon:+$('longitude').value,station,stationAz,stationTilt,stationZoom,destination:$('destination').value,target:[...target],autoOrbit,showPlanet,showTrails,paused};
+ return {view:structuredClone(saveEnvelope().view),lat:siteLatitude,lon:+$('longitude').value,station,stationAz,stationTilt,stationZoom,stationAerial,destination:$('destination').value,target:[...target],autoOrbit,showPlanet,showTrails,paused};
 }
 function cameraReturn(hold){
  if(review==null&&hold.fromReview)setRegion(hold.lat,hold.lon);
- restoreView(hold.view);target=hold.target;station=hold.station;stationAz=hold.stationAz;stationTilt=hold.stationTilt;stationZoom=hold.stationZoom;
+ restoreView(hold.view);target=hold.target;station=hold.station;stationAz=hold.stationAz;stationTilt=hold.stationTilt;stationZoom=hold.stationZoom;stationAerial=hold.stationAerial;
  autoOrbit=hold.autoOrbit;showPlanet=$('showPlanet').checked=hold.showPlanet;showTrails=$('trails').checked=hold.showTrails;
  paused=hold.paused;last=credit=0;rigReady=true;cameraTracking=null;orientationGoal=null;lastInteraction=performance.now();
  if(state?.civilization?.terminal)station=false;
@@ -160,6 +160,7 @@ function userCamera(){
 $('resumeFilm').onclick=()=>{manualUntil=0;filmShot='';lastCut=-16000;};
 function toggleStation(on){
  if(on&&(review?.view||state)?.civilization.terminal)return;
+ if(!on&&stationAerial){stationAerial=0;stationTilt=0;stationZoom=1;stationAz=1.13;$('destination').value='';}
  station=on;$('stationView').hidden=!on;document.body.classList.toggle('ground',on);$('selectionBar').hidden=true;lastInteraction=performance.now();controls();
 }
 function focusOn(id){

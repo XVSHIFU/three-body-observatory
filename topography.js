@@ -18,13 +18,20 @@ const StationTerrain=(()=>{
   {name:'赤岩峡谷',lat:-34,lon:26},
   {name:'极地冰原',lat:67,lon:41}
  ];
+ // Layout is a property of an era. Moving the camera to another latitude
+ // changes the terrain, but preserves the city and all of its ruins.
+ const forms=['ring','bridge','vault'];
+ function plan(seed,owner){
+  const start=Math.floor(hash((seed??0)+48)*forms.length);
+  return forms[(start+owner-1)%forms.length];
+ }
  function location(seed=0,latitude=28,longitude=0){
   const lat=Math.round(latitude*100)/100;
   const lon=((Math.round(longitude*18000/Math.PI)%36000+54000)%36000-18000)/100;
   const type=Math.abs(lat)>=58?3:Math.abs(lat)<19?1:lat<0||Math.abs(lon)>74?2:0;
   const coordinate=Math.round((lat-28)*100)*36000+Math.round(lon*100);
   const local=coordinate===0?seed:(seed^Math.imul(coordinate,0x9e3779b1))>>>0;
-  return {key:[seed,lat,lon].join('/'),lat,lon,type,seed:local,name:places[type].name};
+  return {key:[seed,lat,lon].join('/'),lat,lon,type,worldSeed:seed,seed:local,name:places[type].name};
  }
  function create(site){
   const {seed,type}=site;
@@ -102,10 +109,17 @@ const StationTerrain=(()=>{
   }
   // Sample a complete radial section. This has no dependency on screen
   // resolution, the playback rate or the current quality preset.
+  const horizons=new Map();
   function horizon(az){
+   if(horizons.has(az))return horizons.get(az);
    const x=Math.sin(az),z=-Math.cos(az);let slope=0;
    for(let r=240;r<4250;r*=1.0165)slope=Math.max(slope,(height(x*r,z*r)-3.6)/r);
-   return Math.atan(slope);
+   const mask=Math.atan(slope);
+   // The HUD, camera and shadow passes often ask about the same three
+   // directions. Keep exact angles so the visibility threshold is unchanged.
+   if(horizons.size>=12)horizons.clear();
+   horizons.set(az,mask);
+   return mask;
   }
   return {...site,height,horizon,noise,hash};
  }
@@ -115,6 +129,6 @@ const StationTerrain=(()=>{
   if(cached?.key!==site.key)cached=create(site);
   return cached;
  }
- return {get,places,location};
+ return {get,places,location,plan};
 })();
 if(typeof module!=='undefined')module.exports=StationTerrain;

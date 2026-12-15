@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {basin,station,sites,transit} from './architecture.js';
+import {basin,station,sites,transit,positionTransit} from './architecture.js';
 import {landVertex,landFragment,vaultVertex,vaultFragment,windVertex,windFragment,plumeVertex,plumeFragment,depthVertex,mirrorFragment} from './surface-shaders.js';
 
 const V=T.Vector3,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -52,12 +52,43 @@ function noiseMap(field){
  map.generateMipmaps=true;map.needsUpdate=true;map.wrapS=map.wrapT=T.RepeatWrapping;
  return map;
 }
+// One texture in two frames of reference. Red stores the baked rock
+// contacts at the station, GBA the active foundations and two lamp colours.
+// Sample at ground level without a second lighting pass or per-lamp draws.
+function bakeContacts(texture,station,town){
+ const {data,width:n}=texture.image;
+ data.fill(0);
+ for(const mesh of [station,town]){
+  if(!mesh)continue;
+  for(const [u,v,radius,channel,value] of mesh.geometry.userData.contacts){
+   const scale=n/(channel?176:48);
+   const cx=u*scale+n*.5,cz=v*scale+n*.5,r=Math.max(radius*scale,1.);
+   const endX=Math.min(n,Math.ceil(cx+r)),endZ=Math.min(n,Math.ceil(cz+r));
+   for(let z=Math.max(0,Math.floor(cz-r));z<endZ;z++){
+    for(let x=Math.max(0,Math.floor(cx-r));x<endX;x++){
+     const f=1-((x+.5-cx)**2+(z+.5-cz)**2)/(r*r);
+     if(f<=0)continue;
+     const i=4*(z*n+x)+channel,shade=f*f*value;
+     data[i]=channel<2?Math.max(data[i],shade):Math.min(255,data[i]+shade);
+    }
+   }
+  }
+ }
+ texture.needsUpdate=true;
+}
 function atlas(n){
  const size=n*2;
  const target=new T.WebGLRenderTarget(size,size,{depthBuffer:true,stencilBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
  target.depthTexture=new T.DepthTexture(size,size,T.UnsignedIntType);
  target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;
  return target;
+}
+// Different passes share GPU vertex data, each with its own index buffer.
+function subset(geometry,index){
+ const g=new T.BufferGeometry();
+ for(const [key,attribute] of Object.entries(geometry.attributes))g.setAttribute(key,attribute);
+ g.setIndex(index);
+ return g;
 }
 const remove=(scene,mesh)=>{
  if(!mesh)return;
@@ -72,10 +103,12 @@ export class SurfaceRenderer{
   this.shadowCamera=new T.OrthographicCamera(-1,1,1,-1,.1,1000);
 
   this.grains=noiseMap(field);
-  const bank={eye:new V(),lens:new T.Vector4(),screen:new T.Vector2(),day:0,ice:0,heat:0,lit:0,time:0,phase:0,
+  const contacts=new T.DataTexture(new Uint8Array(256*256*4),256,256);
+  contacts.minFilter=contacts.magFilter=T.LinearFilter;
+  const bank={contacts,eye:new V(),lens:new T.Vector4(),screen:new T.Vector2(),day:0,ice:0,heat:0,lit:0,time:0,phase:0,
    terrain:0,damage:0,shutters:0,waterLine:-100,reflection:null,stars:1,glow:1,grains:this.grains,shadows:null,primary:0,texel:1,village:new T.Vector2(),
    skySun:vecs(),lightDir:vecs(),starTint:sunColors.map(c=>new V(...c)),contribution:[0,0,0],emission:[0,0,0],
-   sunMatrix:Array.from({length:4},()=>new T.Matrix4()),aperture:1};
+   sunMatrix:Array.from({length:4},()=>new T.Matrix4()),aperture:1,overhead:0,principalX:.5};
   this.u=Object.fromEntries(Object.entries(bank).map(([k,v])=>[k,{value:v}]));
   this.material=new T.ShaderMaterial({uniforms:this.u,vertexShader:landVertex,fragmentShader:landFragment,side:T.DoubleSide});
   this.shadowMaterial=new T.ShaderMaterial({uniforms:this.u,vertexShader:depthVertex,fragmentShader:'void main(){gl_FragColor=vec4(0.);}',colorWrite:false,side:T.DoubleSide});
@@ -107,23 +140,22 @@ export class SurfaceRenderer{
    this.depthBasin?.dispose();
    const terrain=basin(field,quality);
    this.basin=this.mesh(terrain,2);
-   this.depthBasin=new T.BufferGeometry();
-   this.depthBasin.setAttribute('position',terrain.getAttribute('position'));
-   this.depthBasin.setAttribute('surface',terrain.getAttribute('surface'));
-   this.depthBasin.setIndex(terrain.userData.shadowIndex);
+   this.depthBasin=subset(terrain,terrain.userData.shadowIndex);
    this.station=this.mesh(station(field,quality));
    this.key=key;this.townKey=null;
   }
-  const townKey=(local.conditions.damage>0?'hazard/':'')+local.settlements.map(x=>[x.owner,x.stage,x.ruin].join(':')).join(',')+'|'+
+  const townKey=(local.conditions.damage>0?'hazard/':'')+local.settlements.map(x=>[x.owner,x.stage,x.ruin,x.plan].join(':')).join(',')+'|'+
    local.facilities.map(x=>x.id+(x.condition>0)).join(',');
   if(townKey!==this.townKey){
    remove(this.scene,this.town);
    this.town=this.mesh(sites(field,local),1);
    this.town?.geometry.computeBoundingSphere();
+   this.depthTown?.dispose();
+   this.depthTown=this.town?subset(this.town.geometry,this.town.geometry.userData.casters):null;
+   bakeContacts(this.u.contacts.value,this.station,this.town);
    remove(this.scene,this.service);
    const active=local.settlements.find(s=>!s.ruin);
-   this.service=active?.stage>=2?this.mesh(transit(field,active.stage),1):null;
-   if(this.service)this.service.position.set((119+active.owner%3*7)*Math.sin(active.bearing),-18.15,-(119+active.owner%3*7)*Math.cos(active.bearing));
+   this.service=active?.stage>=2?this.mesh(transit(field,active),1):null;
    // Emit dust at the same foundations and times used for structural motion.
    const impacts=this.town?.geometry.userData.impacts;
    const v=this.plumes.geometry;
@@ -159,27 +191,35 @@ export class SurfaceRenderer{
   // Objects behind the camera can still cast shadows into the image
   // when backlit. Only skip them if every shadow points away from view.
   const cast=inView||local.direct.some(s=>Math.cos(s.az-u.lens.value.x)<.08);
-  const stamp=lights&&[lights,u.primary.value,cast,cast&&u.damage.value,cast&&u.shutters.value].join('|');
+  const az=u.lens.value.x;
+  const dial=u.eye.value.z*Math.cos(az)-u.eye.value.x*Math.sin(az)>-16;
+  const stamp=lights&&[lights,u.primary.value,dial,cast,cast&&u.damage.value,cast&&u.shutters.value].join('|');
   if(this.shadowStamp===stamp)return;
   this.shadowStamp=stamp;
   if(!stamp){this.renderer.initRenderTarget(this.target);return;}
   const t=this.target;
-  const mask=this.basin.geometry;
+  const mask=this.basin.geometry,buildings=this.town?.geometry,rocks=this.station.geometry;
   const auto=r.autoClear;
   try{
    r.autoClear=false;
    this.scene.overrideMaterial=this.shadowMaterial;
    this.sky.visible=this.wind.visible=false;
    if(this.service)this.service.visible=false;
-   if(this.town)this.town.visible=cast;
+   if(this.town){this.town.visible=cast;this.town.geometry=this.depthTown;}
+   const first=rocks.userData.endOfScree;
+   rocks.setDrawRange(first,Infinity);
+   this.depthBasin.setDrawRange(0,mask.userData.shadowCount);
    this.basin.geometry=this.depthBasin;
    t.viewport.set(0,0,n*2,n*2);r.setRenderTarget(t);r.clear();
    // Independent light-space depth tiles for each visible solar source and
    // a fourth detailed inset around the gnomon for the brightest one.
-   for(const i of [...local.direct.map(s=>s.id),3]){
+   const tiles=local.direct.map(s=>s.id);
+   if(dial)tiles.push(3);
+   for(const i of tiles){
     const main=i===3,L=u.lightDir.value[main?u.primary.value:i];
     const radius=main?17:226;
     if(main){
+     rocks.setDrawRange(0,Infinity);
      this.basin.geometry=mask;mask.setDrawRange(0,mask.userData.nearCount);
      if(this.town)this.town.visible=false;
     }
@@ -193,7 +233,9 @@ export class SurfaceRenderer{
    }
   }finally{
    this.scene.overrideMaterial=null;this.basin.geometry=mask;mask.setDrawRange(0,Infinity);
-   if(this.town)this.town.visible=true;
+   rocks.setDrawRange(0,Infinity);
+   this.depthBasin.setDrawRange(0,Infinity);
+   if(this.town){this.town.geometry=buildings;this.town.visible=true;}
    this.sky.visible=true;r.autoClear=auto;r.setRenderTarget(null);
   }
  }
@@ -205,7 +247,7 @@ export class SurfaceRenderer{
   const height=Math.max(64,Math.round(size*u.screen.value.y/u.screen.value.x));
   if(!this.coast)this.coast=new T.WebGLRenderTarget(size,height);
   this.coast.setSize(size,height);
-  const stamp=[this.key,this.townKey,...u.lens.value.toArray(),u.aperture.value,u.waterLine.value,u.damage.value,u.lit.value,u.shutters.value,
+  const stamp=[this.key,this.townKey,this.basin.geometry.id,...u.eye.value.toArray(),...u.lens.value.toArray(),u.principalX.value,u.aperture.value,u.waterLine.value,u.damage.value,u.lit.value,u.shutters.value,
     Math.round(u.time.value*90),u.screen.value.x,u.screen.value.y].join('|');
   if(stamp===this.coastStamp)return;
   this.coastStamp=stamp;
@@ -240,7 +282,7 @@ export class SurfaceRenderer{
   }finally{r.setRenderTarget(null);}
   r.render(this.blit,this.cam);
  }
- render({ctx,field,state,local,w,h,dpr,quality,az,tilt,zoom,framed,labels,stars,glow,clean,moving,clock}){
+ render({ctx,field,state,local,aerial,viewport,w,h,dpr,quality,az,tilt,zoom,framed,labels,stars,glow,clean,moving,clock}){
   this.prepare(field,local,quality);
   const r=this.renderer,u=this.u,host=this.host;
   const px=(moving?this.resolution:1)*Math.min(dpr,Math.sqrt(({eco:750000,balanced:2000000,high:4000000}[quality])/(w*h)));
@@ -251,9 +293,19 @@ export class SurfaceRenderer{
   const reduced=compact&&framed&&!clean;
   // The short portrait layout keeps the entire dial above the chapter card.
   const short=reduced?clamp((816-h)/176):0;
-  const aperture=(compact?Math.max(.323,.46-(zoom-1)*.22)*(1-.294*short):.875)*zoom;
-  const horizon=reduced?.55+.051*short:.474;
-  const fov=(compact?Math.max(2.3,2.87-(zoom-1)*1.16):Math.min(3.25,Math.max(3.05,2.03+w/h*.695)))/zoom;
+  let aperture=(compact?Math.max(.323,.46-(zoom-1)*.22)*(1-.294*short):.875)*zoom;
+  let horizon=reduced?.55+.051*short:.474;
+  let fov=(compact?Math.max(2.3,2.87-(zoom-1)*1.16):Math.min(3.25,Math.max(3.05,2.03+w/h*.695)))/zoom;
+  u.overhead.value=aerial?1:0;
+  u.principalX.value=viewport?.x??.5;
+  if(aerial){
+   fov=(compact?1.78:Math.max(2.34,w/h*1.51))/zoom;
+   // Fit the default view to the unoccupied area. The user can still
+   // zoom through that boundary, or hide the controls for a centred shot.
+   if(viewport)fov=Math.max(fov,w*(compact?1.32:1.63)/(viewport.limit*zoom));
+   aperture=w/(fov*h);
+   horizon=viewport?1-viewport.y:.545;
+  }
   const pitch=tilt*.97;
   u.lens.value.set(az,fov,pitch,horizon);u.aperture.value=aperture;
   u.screen.value.set(host.canvas.width,host.canvas.height);
@@ -261,6 +313,15 @@ export class SurfaceRenderer{
   const transport=clamp((zoom-1)/.96),pull=11.9-transport*42;
   const shift=2.59*(1-transport);
   u.eye.value.set(-pull*Math.sin(az)+shift*Math.cos(az),3.6+10*transport,pull*Math.cos(az)+shift*Math.sin(az));
+  if(aerial){
+   // Orbit the actual settlement centre. Pitch changes the height of the
+   // eye as well as its line of sight, keeping the subject centred.
+   const d=119+aerial.owner%3*7;
+   const range=aerial.stage===0?87:aerial.stage===1?126:151;
+   const reach=range*Math.cos(pitch);
+   u.eye.value.set(d*Math.sin(aerial.bearing)-reach*Math.sin(az),
+    -12-range*Math.sin(pitch),-d*Math.cos(aerial.bearing)+reach*Math.cos(az));
+  }
   const c=state.civilization,temp=c.climate.temperature;
   u.time.value=clock??state.t;u.phase.value=field.hash(field.seed+407)*124;
   const {heat,frost,shutters,damage}=local.conditions;
@@ -287,12 +348,18 @@ export class SurfaceRenderer{
    u.contribution.value[i]=(s.above?s.power:0)/Math.max(directPower,.00001)*day*(1.12+.34*u.heat.value);
    u.emission.value[i]=s.above?clamp(Math.pow(s.power,.32)*.92,.12,1.3):0;
    const delta=alt-pitch;
-   const x=.5+wrap(angle-az)/fov,y=horizon+aperture*lensLift(delta,pitch,aperture,horizon);
+   let x=.5+wrap(angle-az)/fov,y=horizon+aperture*lensLift(delta,pitch,aperture,horizon);
+   if(aerial){
+    const along=Math.cos(angle-az)*Math.cos(alt);
+    const depth=along*Math.cos(pitch)+Math.sin(alt)*Math.sin(pitch);
+    x=depth>0?u.principalX.value+Math.sin(angle-az)*Math.cos(alt)/(depth*fov):-10;
+    y=horizon+aperture*(Math.sin(alt)*Math.cos(pitch)-along*Math.sin(pitch))/Math.max(.001,depth);
+   }
    const disc=s.faint?1.35/h:Math.max(2.5/h,Math.min(.184,.0055+s.radius*3.57)*Math.min(compact?.7:1,w/h*(compact?1.3:.72))*zoom);
    u.skySun.value[i].set(x,y,s.above?disc:0);
   }
   const tick=performance.now();
-  const previous=r.debug.onShaderError;
+  const previous=r.debug.onShaderError,terrain=this.basin.geometry;
   let failed=false;
   r.debug.onShaderError=(gl,program,vs,fs)=>{
    failed=true;console.error(gl.getProgramInfoLog(program),gl.getShaderInfoLog(vs),gl.getShaderInfoLog(fs));
@@ -304,15 +371,18 @@ export class SurfaceRenderer{
    if(this.town)this.town.visible=inView;
    if(this.service){
     this.service.visible=inView&&!!u.lit.value;
-    this.service.rotation.y=(u.time.value*10.1)%(2*Math.PI);
+    positionTransit(this.service,active,u.time.value);
    }
+   // Lower the grid density only while the existing adaptive resolution
+   // is already below 1x. The same sample and height field drive both.
+   if(moving&&this.resolution<=.75)this.basin.geometry=this.depthBasin;
    if(field.type===1)this.reflectCoast(quality);
    this.plumes.visible=inView&&quality!=='eco'&&(damage>0?!!this.town?.geometry.userData.impacts:!!this.service?.visible);
    this.wind.visible=quality!=='eco'&&(u.ice.value>.32||u.heat.value>.28);
    if(moving&&this.resolution<1)this.drawMoving();else r.render(this.scene,this.cam);
    if(failed)throw new Error('Surface shader compilation failed');
    ctx.drawImage(host.canvas,0,0,w,h);
-  }finally{r.debug.onShaderError=previous;}
+  }finally{this.basin.geometry=terrain;r.debug.onShaderError=previous;}
   // Lower only the moving image on slow devices. A stopped view always
   // returns to full resolution, keeping the time samples and shadows intact.
   if(moving){

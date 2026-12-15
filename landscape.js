@@ -141,6 +141,7 @@ function stationState(s,lat,lon=0){
  const c=s.civilization,illumination=landscapeData.settlementLight(c);
  const settlements=(c.sites||landscapeData.siteHistory(c)).map(([owner,stage])=>({owner,stage,bearing:stationBearing(owner),brightness:0,ruin:true}));
  if(c.alive)settlements.unshift({owner:c.number,stage:c.story.stage,bearing:stationBearing(c.number),brightness:illumination,ruin:false});
+ for(const town of settlements)town.plan=stationTerrain.plan(s.seed,town.owner);
  const facilities=Object.entries(c.engineering?.facilities||{}).map(([id,f])=>({id,bearing:({refuge:-1.6,power:-1.23,watch:-.94,voyage:-.55,orbit:-.22})[id],condition:f.condition,built:f.built}));
  return {field:relief,conditions:surfaceConditions(c,relief),all,direct,sum,settlements,facilities,sun:Math.min(1,Math.sqrt(sum)*.86)};
 }
@@ -217,9 +218,10 @@ function paintSites(g,local,w,h,bearing,field,line,zoom,time){
   for(let i=0;i<length;i++){
    const angle=town.bearing+(obsHash(base+i*7+9)-.5)*(.69+town.stage*.13);
    const x=project(angle);if(x< -20||x>w+20)continue;
+   if(town.plan==='bridge'&&Math.abs(x-centre)<span*.37)continue;
    const radius=Math.min(w/84,1.6+obsHash(base+i+250)*6)*scale;
    const fall=town.ruin?1:Math.min(1,Math.max(0,(local.conditions.damage-.78*obsHash(base+i))/.22));
-   const height=h*scale*(.004+(.022+town.stage*.012)*obsHash(base+i+310))*(1-fall*(.85-.48*obsHash(base+i+31)));
+   const height=h*scale*(town.plan==='vault'?.32:1)*(.004+(.022+town.stage*.012)*obsHash(base+i+310))*(1-fall*(.85-.48*obsHash(base+i+31)));
    g.fillStyle=town.ruin?'#222632':'#121e2c';g.fillRect(x,line-height,radius,height+2);
    g.fillStyle='#8faabb36';g.fillRect(x,line-height,1,height);
    if(town.ruin){g.fillStyle='#0e1522';g.fillRect(x,line-height-2,radius*obsHash(i+93),4);continue;}
@@ -232,18 +234,50 @@ function paintSites(g,local,w,h,bearing,field,line,zoom,time){
   // Even a 2D context can show the landmark and the occupied rail line.
   const r=Math.min(span*.32,h*scale*.054);
   g.save();g.translate(centre,line);
-  g.strokeStyle=active?'#f0b571':'#6b5040';g.lineWidth=Math.max(1,r*.045);
-  for(const width of [.43,1]){
-   g.beginPath();g.ellipse(0,-r*(1.31-ruin*.76),r*width,r,-.18,Math.PI*(1+ruin),3*Math.PI);g.stroke();
+  const trim=active?'#f0b571':'#6b5040';
+  g.strokeStyle=trim;g.lineWidth=Math.max(1,r*.045);
+  if(town.plan==='vault'){
+   for(const [u,k] of [[-.75,.17],[.75,.17],[0,.39],[-.41,.21],[.41,.21]]){
+    const x=span*u,a=span*k,b=a*(.87-.7*ruin);
+    const shade=g.createLinearGradient(x,-b,x,0);
+    shade.addColorStop(0,active?'#94c0d3':'#445166');shade.addColorStop(1,'#152431');
+    g.fillStyle=shade;
+    g.beginPath();g.ellipse(x,0,a,b,0,Math.PI,Math.PI*2);g.fill();g.stroke();
+    for(const rib of [.37,.73]){
+     g.beginPath();g.ellipse(x,0,a*rib,b,0,Math.PI,Math.PI*2);g.stroke();
+    }
+    g.fillStyle=active?'#cefaff':'#485666';g.fillRect(x-a*.08,-b-1,a*.16,3);
+   }
+  }else if(town.plan==='bridge'){
+   const peak=r*(1.95-1.68*ruin),deck=r*.44*(1-ruin);
+   for(const side of [-1,1]){
+    const x=side*span*.32;
+    g.fillStyle='#263340';g.fillRect(x-r*.062,-peak,r*.124,peak);
+    if(ruin<.7)for(let i=-3;i<=3;i++){
+     g.beginPath();g.moveTo(x,-peak+Math.abs(i)*r*.12);g.lineTo(x+i*span*.096,-deck);g.stroke();
+    }
+   }
+   g.fillStyle='#324653';g.fillRect(-span,-deck,span*2,Math.max(2,r*.14));
+   g.fillStyle=trim;g.fillRect(-span,-deck,span*2,2);
+  }else{
+   for(const width of [.43,1]){
+    g.beginPath();g.ellipse(0,-r*(1.31-ruin*.76),r*width,r,-.18,Math.PI*(1+ruin),3*Math.PI);g.stroke();
+   }
+   g.fillStyle='#101821';g.beginPath();g.moveTo(-r*.24,0);g.lineTo(0,-r*(2.54-ruin*2));g.lineTo(r*.19,0);g.fill();
   }
-  g.fillStyle='#101821';g.beginPath();g.moveTo(-r*.24,0);g.lineTo(0,-r*(2.54-ruin*2));g.lineTo(r*.19,0);g.fill();
   if(town.stage>=2&&ruin<.78){
    g.strokeStyle=active?'#ec9b45':'#1c242e';g.lineWidth=2;
-   g.beginPath();g.ellipse(0,-span*.007,span,span*.048,0,0,Math.PI);g.stroke();
-   if(active)for(let i=0;i<3;i++){
-    const a=time*10.1+i*2*Math.PI/3;
-    if(Math.sin(a)<0)continue;
-    g.fillStyle='#bff7ff';g.fillRect(span*Math.cos(a)-6,span*(.048*Math.sin(a)-.007)-1.5,12,3);
+   g.fillStyle='#bff7ff';
+   if(town.plan==='ring'){
+    g.beginPath();g.ellipse(0,-span*.007,span,span*.048,0,0,Math.PI);g.stroke();
+    if(active)for(let i=0;i<3;i++){
+     const a=time*10.1+i*2*Math.PI/3;
+     if(Math.sin(a)>=0)g.fillRect(span*Math.cos(a)-6,span*(.048*Math.sin(a)-.007)-1.5,12,3);
+    }
+   }else{
+    const y=town.plan==='bridge'?-r*.44*(1-ruin):0;
+    g.beginPath();g.moveTo(-span,y);g.lineTo(span,y);g.stroke();
+    if(active)g.fillRect(.93*span*Math.sin(time*8.2)-6,y-3,12,3);
    }
   }
   g.restore();
@@ -260,13 +294,31 @@ function paintSites(g,local,w,h,bearing,field,line,zoom,time){
   g.restore();
  }
 }
+// The review and chart cards can move below the view or to its right.
+// Only measure visible cards when the camera is framing a district.
+function cityViewport(w,h){
+ const panel=['review','research'].map(id=>$(id).getBoundingClientRect()).find(r=>r.width&&r.height);
+ if(!panel)return null;
+ const readout=document.querySelector('.telemetry').getBoundingClientRect();
+ if(panel.left<w*.32){
+  const top=Math.min(h*.28,Math.max(readout.bottom,$('stationView').getBoundingClientRect().bottom));
+  return {x:.5,y:Math.min(.42,(top+panel.top)*.5/h-.022),limit:Math.max(h*.23,(panel.top-top-12)/.79)};
+ }
+ const right=panel.left-12,left=Math.min(readout.right+12,w*.28);
+ return {x:(left+right)*.5/w,y:h<=510?.414:.45,limit:Math.max(w*.22,Math.min(right-left,h*(h<=510?.84:1.04)))};
+}
 let terrainView=null,terrainFailed=false;
 function paintLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false){
  if(bodyRenderer?.available&&!terrainFailed){
   const local=stationState(s,lat,longitude),field=local.field;
   try{
    if(!terrainView)terrainView=new BodyRenderer.SurfaceRenderer(bodyRenderer,field);
-   terrainView.render({ctx:g,field,state:s,local,w,h,dpr,quality,az:bearing,tilt,zoom,framed,labels:showLabels,stars:showStars,glow,clean,clock:review?.view===s?review.t:s.t,moving:pointers.size>0||(review?review.playing:!stopped())});
+   const aerial=stationAerial&&local.settlements.find(x=>x.owner===stationAerial);
+   if(stationAerial&&!aerial){
+    stationAerial=0;stationZoom=zoom=1;stationTilt=tilt=0;stationAz=bearing=1.13;
+   }
+   const viewport=aerial&&framed&&!clean?cityViewport(w,h):null;
+   terrainView.render({ctx:g,field,state:s,local,aerial,viewport,w,h,dpr,quality,az:bearing,tilt,zoom,framed,labels:showLabels,stars:showStars,glow,clean,clock:review?.view===s?review.t:s.t,moving:pointers.size>0||(review?review.playing:!stopped())});
    return;
   }catch(e){
    terrainFailed=true;
