@@ -129,7 +129,26 @@ assert.deepEqual(sampleBasin(terrain.get(2,28,0)),sampleBasin(basin));
 for(const site of locations){
  for(const r of [230,318])assert.ok(Math.abs(site.height(r-.0001,0)-site.height(r+.0001,0))<.001);
 }
+// The outer river must leave the observation shelf intact at every seed.
+for(const seed of [2,8,15,569]){
+ const valley=terrain.get(seed,28);
+ assert.equal(valley.drainage(0,0,0),0);
+ assert.equal(valley.drainage(105,0,105),0);
+ for(let r=30;r<=202;r+=4)for(let i=0;i<96;i++){
+  const a=i*Math.PI/48;
+  assert.ok(valley.height(r*Math.sin(a),r*Math.cos(a))< -17.1);
+ }
+ const cut=Array.from({length:130},(_,i)=>valley.height(160+i,0));
+ assert.ok(Math.min(...cut)<-23.23);
+}
 const triple={...readFrame(peak,base,log),seed:2};
+const schoolView=structuredClone(triple);
+schoolView.civilization.schools=true;
+for(let i=0;i<3;i++){
+ schoolView.civilization.narrativeSeed=i;
+ assert.equal(stationState(schoolView,28).settlements[0].tradition,i);
+}
+
 assert.equal(stationState(triple,28).direct.length,3);
 assert.ok(stationState(triple,28,Math.PI).direct.length<3);
 for(const sun of stationState(triple,28).direct){

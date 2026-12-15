@@ -53,6 +53,22 @@ const StationTerrain=(()=>{
  function create(site){
   const {seed,type}=site;
   const dx=457*hash(seed+812),dz=289*hash(seed+439);
+  // A shallow river threads the outer bench. Erode the same field used by
+  // the horizon finder and rock placement so the banks meet the water.
+  const tilt=(hash(seed+281)-.5)*.84,sn=Math.sin(tilt),cs=Math.cos(tilt);
+  function drainage(x,z,d){
+   if(d<157||d>834||type!==0)return 0;
+   const along=z*cs+x*sn,across=x*cs-z*sn;
+   const bend=228+24*Math.sin(along*.014+dx)+8*Math.sin(along*.044+dz)
+    +12*(noise(x*.023,z*.03)-.5);
+   const width=17+15*noise(dx+along*.007,23);
+   const split=41*Math.sin(along*.018+dz)+24;
+   const edge=across-bend;
+   const main=1-smooth((Math.abs(edge)-width*.42)/width);
+   const fork=1-smooth((Math.abs(edge-split)-width*.147)/(.69*width));
+   const flood=1-smooth(Math.abs(edge)/79);
+   return smooth((d-157)/33)*(1-smooth((d-495)/339))*(.92*flood+Math.max(9.7*main,8.8*fork));
+  }
   function height(x,z){
    const d=Math.sqrt(x*x+z*z);
    if(d<4.2)return -.26;
@@ -65,7 +81,11 @@ const StationTerrain=(()=>{
     // The high observation shelf stays above every lake. Shallow bays run
     // between the causeways. The three metre foundations reach the bed.
     const bay=type===1?bench*(1.4+1.1*noise(u*.038,v*.038)):0;
-    return -.26+basalt*(1-bench)+slope-bay*smooth((d-25)/38);
+    const y=-.26+basalt*(1-bench)+slope-bay*smooth((d-25)/38)-drainage(x,z,d);
+    // The settlement bench includes the outside edge of every possible
+    // concourse (nearest to the plinth at 32 m). Leave relief in the lows.
+    const grade=-18.07+.57*(strata-.6);
+    return y-Math.max(0,y-grade)*smooth((d-16)/12)*(1-smooth((d-208)/20));
    }
    // Join the near and far fields without a step around the valley rim.
    let edge=-19;
@@ -122,7 +142,14 @@ const StationTerrain=(()=>{
     const icefield=20*smooth((shelf-.37)/.18)+9*smooth(fissure/.065)+5*ridges;
     return edge+apron*(icefield+ridge*(.27+.59*smooth((d-600)/1600)));
    }
-   return edge+apron*ridge;
+   // Broad bedrock shelves break into gullies instead of ending in a
+   // featureless skirt. The bend meanders by seed and polar angle.
+   const lip=261+76*sector+43*range+12*noise(u*4,v*4);
+   const gully=Math.abs(noise(u*2.83+warp,v*2.3)-.5);
+   const crag=smooth(gully/.095)*(.26+.74*smooth((range-.19)/.58));
+   const shelves=smooth((d-lip)/44)+.71*smooth((d-lip-72)/27)+.81*smooth((d-lip-109)/49);
+   const flankCut=smooth((d-304)/89)*crag*shelves*(13+34*peak)*(1-smooth((d-690)/502));
+   return edge+apron*ridge+flankCut-drainage(x,z,d);
   }
   // Sample a complete radial section. This has no dependency on screen
   // resolution, the playback rate or the current quality preset.
@@ -138,7 +165,7 @@ const StationTerrain=(()=>{
    horizons.set(az,mask);
    return mask;
   }
-  return {...site,height,horizon,noise,hash};
+  return {...site,height,horizon,noise,hash,drainage};
  }
  let cached;
  function get(seed,latitude=28,longitude=0){

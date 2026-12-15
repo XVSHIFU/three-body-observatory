@@ -35,7 +35,12 @@
  <div id="siteChooser"><select id="regionSite" aria-label="切换地表观测地点"></select><span id="stationLabel"></span></div><div id="sunList"></div>
  <div class="stationActions"><select id="destination" aria-label="定位聚落与工程"></select><button id="aerial" aria-pressed="false" title="俯瞰所选聚落，拖动旋转，滚轮或双指缩放" hidden>俯瞰</button><button id="panorama">环视</button></div>
  <small id="siteRecord"></small>
- <button id="openSurvey" title="回放同一地点在不同年代的变化"><span data-icon="replay"></span>地表变迁</button>
+ <div class="visitActions">
+  <button id="street" hidden title="走到接驳广场，拖动环顾" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m6 14 1-5 5-2 2 1 2 4 4 1m-8-6-2 8-5 6m6-8 5 3 1 6"/></svg>街景</button>
+  <button id="fly" hidden title="沿城外低空绕行，只移动镜头" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14 21 3l-7 18-3-8-8 1ZM11 13 21 3"/></svg><span id="flyText">巡航</span></button>
+  <button id="openSurvey" title="回放同一地点在不同年代的变化"><span data-icon="replay"></span>地表变迁</button>
+ </div>
+ <label id="streetSteps" hidden><span>广场</span><input id="walkDistance" type="range" min="0" max="18" value="0" step=".1" aria-label="沿街移动" title="拖动滑块或按 W 和 S 沿街移动"><span>站口</span></label>
 </section>
 <canvas id="cutFade" hidden></canvas>
 <div id="filmCue" hidden><span id="filmText"></span><button id="resumeFilm">恢复自动镜头</button></div>

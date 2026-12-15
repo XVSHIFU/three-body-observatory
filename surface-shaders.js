@@ -8,6 +8,8 @@ uniform float aperture,overhead,principalX;
 uniform vec2 screen;
 uniform sampler2D grains;
 uniform float day,heat,ice,lit,time,stars,glow,phase,terrain,shutters,damage,work;
+uniform float street,tradition,platformLight;
+uniform vec4 entry;
 uniform vec4 weather; // blowing dust, snow, vapour, exposed seabed
 uniform float glacier,scorch;
 uniform float contribution[3],emission[3];
@@ -187,6 +189,25 @@ vec4 projectLocal(vec3 d){
 const structural=`
 attribute vec4 foundation;
 attribute vec3 assembly;
+#ifdef USE_INSTANCING
+attribute float joint;
+attribute vec3 stride;
+void hinge(inout vec3 p,inout vec3 n,float y,float angle){
+ float c=cos(angle),s=sin(angle);
+ mat2 turn=mat2(c,s,-s,c);
+ p.yz=turn*(p.yz-vec2(y,0.))+vec2(y,0.);
+ n.yz=turn*n.yz;
+}
+void gait(inout vec3 p,inout vec3 n){
+ float phase=stride.x,drive=sin(phase)*sign(joint);
+ if(abs(joint)==1.){
+  float flex=max(0.,cos(phase)*sign(joint));
+  if(p.y<.45)hinge(p,n,.48,.55*flex*stride.y);
+  hinge(p,n,.9,(-.37*drive-.22*flex)*stride.y);
+ }else if(abs(joint)==2.)hinge(p,n,1.32,.38*drive*stride.y);
+ p.y-=.048*sin(phase)*sin(phase)*stride.y;
+}
+#endif
 uniform float damage,shutters,work,glacier;
 uniform vec4 weather,deposits[4];
 attribute vec2 surface;
@@ -237,7 +258,12 @@ bool settle(inout vec3 p,inout vec3 n){
 }`;
 export const depthVertex=structural+`
 void main(){
- vec3 p=(modelMatrix*vec4(position,1.)).xyz,n=normal;
+ vec3 v=position,n=normal;
+ mat4 world=modelMatrix;
+ #ifdef USE_INSTANCING
+  gait(v,n);world*=instanceMatrix;
+ #endif
+ vec3 p=(world*vec4(v,1.)).xyz;
  gl_Position=settle(p,n)?projectionMatrix*viewMatrix*vec4(p,1.):vec4(0.,0.,2.,1.);
 }`;
 export const landVertex=projection+structural+`
@@ -250,7 +276,11 @@ void main(){
  #else
   mat4 objectWorld=modelMatrix;
  #endif
- wp=(objectWorld*vec4(position,1.)).xyz;norm=mat3(objectWorld)*normal;material=surface;
+ vec3 v=position,n=normal;material=surface;
+ #ifdef USE_INSTANCING
+  gait(v,n);if(surface.x==18.)material.y=stride.z;
+ #endif
+ wp=(objectWorld*vec4(v,1.)).xyz;norm=mat3(objectWorld)*n;
  if(!settle(wp,norm)){gl_Position=vec4(0.,0.,2.,1.);return;}
  vec3 ray=wp-eye;
  #ifdef MIRROR
@@ -382,7 +412,10 @@ uniform sampler2D shadows;
 uniform float texel;
 uniform int primary;
 uniform vec2 village;
-uniform sampler2D reflection,contacts;
+uniform sampler2D reflection,contacts,directory;
+uniform int population;
+uniform vec3 cart;
+uniform vec2 feet[14];
 uniform vec4 deposits[4];
 uniform float waterLine;
 vec3 tide(vec3 p,vec3 ray){
@@ -444,6 +477,15 @@ vec3 ground(vec3 p,inout vec3 n,float r,out float ao){
  silt+=salt*vec3(.12,.142,.15);
  float slope=sat(4.2*steep+.32*coarse);
  vec3 albedo=mix(silt,strata,slope);
+ if(terrain==0.){
+  float valley=smoothstep(222.,390.,length(p.xz))*(1.-smoothstep(894.,1580.,length(p.xz)));
+  float cut=p.y+.02*p.z+.61*coarse+.2*rough;
+  float stratification=.48+.19*sin(cut*.86)+.12*sin(cut*1.21)+.21*sin(cut*.214);
+  vec3 scarp=mix(vec3(.166,.155,.153),vec3(.681,.537,.462),stratification);
+  albedo=mix(albedo,scarp*(.72+.56*coarse),valley*sat(steep*2.9));
+  float bed=1.-smoothstep(-23.7,-20.2,p.y);
+  albedo=mix(albedo,vec3(.63,.522,.389)*(.59+.64*coarse+.21*fine),bed);
+ }
  if(terrain==2.){
   float cut=p.y+.028*p.x+coarse*4.+7.*detail(u*.064);
   float bands=.42+.23*sin(.42*cut)+.21*sin(.166*cut+coarse)+.12*sin(1.6*cut);
@@ -518,9 +560,27 @@ void main(){
  vec3 ray=v/r;
  vec3 n=normalize(norm);
  int id=int(material.x+.5);
- float metal=0.,occ=1.,spec=.065;
+ float contact=1.,metal=0.,occ=1.,spec=.065;
  vec3 tint,add=vec3(0.);
  float warm=lit*mix(2.16,1.08,day);
+ if(terrain==0.&&id==0&&wp.y< -23.23&&heat<.34){
+  float line=-23.23-28.*heat;
+  if(wp.y<line){
+   vec3 p=eye+ray*((line-eye.y)/min(-.0001,ray.y));
+   vec2 uv=vec2(p.x*.37+time*1.24,p.z*.087-time*4.6);
+   float ripple=detail(uv+detail(uv*.64));
+   vec3 look=reflect(ray,normalize(vec3(.117*(ripple-.5),1.,.13*(detail(uv+53.)-.5))));
+   float fresnel=pow(1.-abs(ray.y),2.);
+   vec3 water=mix(vec3(.042,.288,.323),vec3(.114,.579,.599),ripple)*(.24+.84*day);
+   water=mix(water,haze(look),.16+.43*fresnel);
+   for(int i=0;i<3;i++)water+=starTint[i]*emission[i]*pow(sat(dot(look,lightDir[i])),132.);
+   float bank=1.-smoothstep(0.,.82,line-wp.y);
+   water+=vec3(.19,.19,.128)*bank*(.29+.7*day);
+   water=mix(water,vec3(.756,.855,.942)*(.25+.77*day),smoothstep(.12,.85,ice+.3*ripple));
+   gl_FragColor=vec4(grade(mix(water,haze(ray),smoothstep(123.,1220.,r)*.65)),1.);
+   return;
+  }
+ }
  if(wp.y<waterLine&&terrain==1.){
   float depth=waterLine-wp.y;
   vec3 p=eye+ray*((waterLine-eye.y)/min(-.0001,ray.y));
@@ -581,8 +641,44 @@ void main(){
    tint=mix(vec3(.035,.218,.304),vec3(.58,.86,.96),rim*.71);
    tint=mix(tint,vec3(.32,.45,.49),gasket);
    add+=vec3(.035,.61,.82)*warm*glowMask*(.39+.32*(1.-n.y))*(1.-.83*shutters);
-   add+=haze(back)*(.11+.36*rim)*sat(back.y+.16)*(1.-gasket);
+   vec2 env=back.xz/max(.09,abs(back.y)+.095);
+   float reflection=detail(env*2.35+phase+time*.084);
+   vec3 reflected=mix(haze(back),vec3(.086,.193,.294)*(.32+.68*day),sat(back.y*2.2));
+   reflected+=vec3(.38,.46,.48)*smoothstep(.48,.76,reflection)*day;
+   float skyline=.035+.12*detail(back.xz*8.2+phase);
+   float litSide=smoothstep(skyline-.013,skyline+.014,back.y);
+   add*=1.-.42*street;
+   add+=(.17+.68*rim)*reflected*litSide*(1.-gasket);
+   tint*=.72+.28*litSide;
+   if(damage>.0){
+    vec2 pane=wp.xz*.013+wp.y*vec2(.008,-.009);
+    float split=texture2D(grains,pane+.004*oxide).a;
+    float fracture=(1.-smoothstep(.08,.24,split))*smoothstep(.0,.46,damage)*step(.38,oxide+damage*.34);
+    tint=mix(tint,vec3(.021,.032,.049),fracture);
+    add*=1.-fracture;
+   }
    metal=.78;
+  }
+  if((id==2||id==3||id==8||id==1)&&r<155.){
+   // Use the dominant face for a stable brushed finish and panel joints.
+   vec3 av=abs(n);
+   vec2 surfaceUV=av.y>.7?wp.xz:vec2(av.x>av.z?wp.z:wp.x,wp.y);
+   vec2 seams=abs(fract(surfaceUV*vec2(.49,.93))-.5);
+   float line=min(seams.x,seams.y);
+   float wear=detail(surfaceUV*2.83);
+   float oxideEdge=1.-smoothstep(.004,.036,line);
+   float rivet=1.-smoothstep(.01,.025,length(seams-.069));
+   float brushing=detail(surfaceUV*vec2(.75,23.));
+   float close=1.-smoothstep(24.,148.,r);
+   tint*=1.+close*(.14*(brushing-.5)+.24*(wear-.5)-.23*oxideEdge-.27*rivet);
+   if(id==3)tint=mix(tint,vec3(.098,.294,.26),close*smoothstep(.59,.77,wear+.1*oxideEdge)*.68);
+   if(id==1)tint*=.79+.38*detail(surfaceUV*1.1);
+   if(id!=1){
+    vec3 back=reflect(ray,n);
+    float grazing=pow(1.-abs(clamp(dot(ray,n),-1.,1.)),3.);
+    vec3 sky=haze(back)*(.22+.55*sat(back.y));
+    add+=sky*close*metal*(.17+.27*grazing)*(.54+.46*brushing);
+   }
   }
   if(id==10){
    metal=.17;tint=vec3(.284,.276,.247);
@@ -600,9 +696,77 @@ void main(){
    windows*=smoothstep(.11,.27,fract(panel.x))*(1.-smoothstep(.71,.96,fract(panel.x)));
    float rand=rnd(floor(panel));
    float gate=smoothstep(.0,.31,shutters*1.3-rnd(floor(wp.xz*.18)));
+   // A deterministic phase per room. Whole rows never flash together.
+   float shift=sin(time*1.73+rand*91.);
+   float occupied=smoothstep(.26,.54,rand+.21*shift-.24*day);
+   vec3 skyline=reflect(ray,n);
+   float glint=smoothstep(.34,.59,detail(skyline.xz*3.23+phase));
+   tint+=vec3(.061,.13,.18)*windows*(.19+.71*day)*(.26+.74*glint);
    windows*=1.-gate;
    tint=mix(tint,vec3(.416,.399,.37)*(.62+.37*step(.093,fract(panel.y*1.47))),.84*gate);
-   add+=mix(vec3(1.,.55,.204),vec3(.68,.955,1.),step(.935,rand))*warm*(.02+.45*step(.47,rand)+.71*step(.86,rand))*windows*1.67;
+   add+=mix(vec3(1.,.55,.204),vec3(.68,.955,1.),step(.935,rand))*warm*(.03+.57*occupied+.45*step(.86,rand))*windows*1.53;
+  }
+  vec2 offset=wp.xz-entry.xy;
+  vec2 road=vec2(dot(offset,entry.wz),dot(offset,vec2(-entry.z,entry.w)));
+  if(id==15){
+   // Staggered stone panels, brushed gutters and ceramic tactile strips.
+   vec2 uv=road*vec2(.63,.78);
+   uv.y+=.5*mod(floor(uv.x),2.);
+   vec2 edge=abs(fract(uv+.5)-.5);
+   float groove=1.-smoothstep(.004,.018,min(edge.x,edge.y));
+   float tile=rnd(floor(uv));
+   tint=mix(vec3(.208,.246,.277),vec3(.446,.435,.394),tile*.44+oxide*.39);
+   tint*=1.-.53*groove;
+   float track=abs(road.x);
+   if(track<1.76){
+    tint*=.76;
+    if(track<.036&&fract(.57*road.y)<.48)tint=vec3(.83,.76,.55);
+    if(abs(road.y-4.7)<1.14&&fract(road.y*2.51)>.5)tint*=1.62;
+   }
+   if(track>2.83&&track<3.08){
+    float stud=1.-smoothstep(.08,.29,length(fract(road*8.)-.5));
+    tint=vec3(.7,.47,.21)*(.58+.44*stud);
+   }
+   metal=.37;spec=.105;
+   for(int j=0;j<14;j++){
+    if(j>=population)break;
+    vec2 gap=wp.xz-feet[j];
+    contact*=1.-.77*exp(-dot(gap,gap)*6.7);
+   }
+  }
+  if(id==15&&cart.x>0.){
+   vec2 delta=road-vec2(0.,cart.x);
+   vec2 local=vec2(dot(delta,vec2(cart.z,-cart.y)),dot(delta,cart.yz));
+   contact*=1.-.8*exp(-dot(local,local*vec2(2.3,1.27)));
+   float ahead=smoothstep(.93,1.46,local.y)*(1.-smoothstep(1.62,4.,local.y));
+   add+=vec3(.38,.752,1.)*ahead*exp(-2.2*local.x*local.x)*.44;
+  }
+  if(id==16||id==18){
+   vec3 dye=tradition<.5?vec3(.047,.463,.505):tradition<1.5?vec3(.811,.322,.115):vec3(.713,.47,.157);
+   float weave=.78+.24*oxide+.14*scratches;
+   if(id==16){
+    float trim=smoothstep(.82,.88,fract(wp.z*entry.w*.75-wp.x*entry.z*.75));
+    tint=mix(dye,vec3(.89,.789,.553),trim*.41)*weave;
+   }else{
+    tint=mix(dye,vec3(.76,.78,.71),material.y*.94)*weave;
+    tint*=.72+.28*sat(n.y*.5+.59)+.12*detail(wp.xz*13.+wp.y*18.);
+    add+=vec3(.134,.198,.23)*lit*pow(1.-sat(-dot(n,ray)),2.1);
+   }
+  }
+  if(id==17){
+   float mark=floor(material.y/3.);
+   vec2 uv=vec2((mark+material.y-3.*mark)/3.,clamp((wp.y+16.53)/2.66,.01,.99));
+   vec3 ink=texture2D(directory,uv).rgb;
+   tint=ink*.36;add=ink*(.17+min(warm*1.32,.98));metal=.28;
+  }
+  if(id==19){
+   vec3 reflected=reflect(ray,n);
+   tint=vec3(.036,.084,.102);
+   float edge=pow(1.-sat(-dot(n,ray)),3.);
+   add=haze(reflected)*(.08+.4*sat(reflected.y+.33));
+   add+=vec3(.81,.474,.16)*lit*(1.-smoothstep(.0,.16,abs(reflected.y-.06)))*.56;
+   add+=vec3(.21,.496,.58)*edge;
+   metal=.96;
   }
   float cap=smoothstep(.49,.96,n.y*.75+oxide*.5)*ice;
   if(id!=12&&id!=10&&id!=9&&id!=3){
@@ -636,7 +800,8 @@ void main(){
   if(light<=0.)continue;
   float vis=1.;
   if(r<257.){
-   if(i==primary&&r<34.&&length(wp.xz)<15.)vis=occult(3,wp,n,.045);
+   if(i==primary&&street>0.&&r<22.)vis=occult(3,wp,n,.056);
+   else if(i==primary&&street==0.&&r<34.&&length(wp.xz)<15.)vis=occult(3,wp,n,.045);
    else vis=occult(i,wp,n,id==0?.73:.35);
   }
   float sparkle=pow(sat(dot(n,normalize(l-ray))),12.+metal*32.);
@@ -662,10 +827,44 @@ void main(){
   vec3 pool=vec3(.88,.335,.092)*base.y+vec3(.12,.686,.944)*base.z;
   c+=pool*warm*(.21+.48*(1.-day))*(1.-lift)*(.53+.47*sat(n.y));
  }
+ if((street>0.||id>=15)&&platformLight>0.&&warm>0.){
+  // Accumulate both rows in world space. A nearest-side lookup leaves a
+  // colour boundary on the pavement and turns highlights with the town.
+  vec2 offset=wp.xz-entry.xy;
+  vec2 road=vec2(dot(offset,entry.wz),dot(offset,vec2(-entry.z,entry.w)));
+  float lane=abs(road.x);
+  if(lane<14.&&road.y> -5.&&road.y<28.&&wp.y< -4.){
+   vec3 light=vec3(0.),sheen=vec3(0.);
+   vec3 bounce=reflect(ray,n);
+   for(int i=0;i<6;i++){
+    bool right=i>=3;
+    float j=float(i%3);
+    float across=(right?4.63:-4.63)-road.x;
+    float along=4.73+6.86*j-road.y;
+    vec2 delta=across*entry.wz+along*vec2(-entry.z,entry.w);
+    vec3 bulb=vec3(delta.x,-13.46+.23*mod(j,2.)-wp.y,delta.y);
+    // The middle west light is built into the station marker.
+    if(i==1)bulb.y-=1.52;
+    float d2=max(.0001,dot(bulb,bulb));
+    vec3 dir=bulb*inversesqrt(d2);
+    vec3 hue=right?vec3(.32,.743,1.):vec3(1.,.532,.194);
+    vec3 flux=hue*(1.-smoothstep(9.,80.,d2))/(1.+.31*d2);
+    if(i==1)flux*=.46;
+    light+=flux*(.28+.86*sat(dot(n,dir)));
+    if(id==15)sheen+=flux*pow(sat(dot(bounce,dir)),17.);
+   }
+   if(id==15){
+    float strip=exp(-abs(lane-3.71)*2.97)*(.5+.5*smoothstep(.24,.73,fract(road.y/1.83)));
+    vec3 hue=mix(vec3(1.,.532,.194),vec3(.32,.743,1.),smoothstep(-2.,2.,road.x));
+    c+=(hue*strip*.34+sheen*(.34+1.06*detail(wp.xz*3.15)))*warm*platformLight;
+   }
+   c+=light*warm*platformLight*(.21+1.96*tint);
+  }
+ }
  float spill=exp(-.00043*depth*depth);
  c+=vec3(.38,.178,.048)*warm*spill*(.4+sat(n.y)*.73);
- float street=exp(-abs(depth-43.)*.096)*exp(-abs(wp.y+17.)*.152);
- c+=vec3(.163,.092,.026)*warm*street*(1.-day);
+ float streetGlow=exp(-abs(depth-43.)*.096)*exp(-abs(wp.y+17.)*.152);
+ c+=vec3(.163,.092,.026)*warm*streetGlow*(1.-day);
  // At night the eye adapts to the faint sky bounce. Keep extinct districts
  // readable without switching their windows or transport back on.
  float night=(1.-day)*(1.-day)*(.54+.46*smoothstep(0.,.6,overhead));
@@ -677,6 +876,7 @@ void main(){
   c+=vec3(.022,.265,.322)*melt*pool*(.54+.37*day);
  }
  c+=add;
+ if(id==15)c*=contact;
  if(damage>0.&&depth<80.){
   float embers=smoothstep(.56,.77,detail(wp.xz*.16+wp.y*.9+time*5.));
   c+=vec3(1.,.263,.037)*heat*embers*exp(-abs(wp.y+17.)*.33)*damage*1.67;

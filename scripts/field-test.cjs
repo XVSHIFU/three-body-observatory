@@ -75,8 +75,12 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
    const progress=await p.evaluate(()=>[terrainView.u.damage.value,terrainView.plumes.visible,terrainView.town.visible,terrainView.town.geometry.hasAttribute('foundation')]);
    assert.ok(progress[0]>.5&&progress[0]<.7);
    assert.deepEqual(progress.slice(1),[true,true,true]);
+   const fragments=()=>p.evaluate(()=>[terrainView.debris.count,...terrainView.debris.instanceMatrix.array.slice(0,16)]);
+   const fallen=await fragments();assert.ok(fallen[0]>0);
+   assert.ok(await p.evaluate(()=>!terrainView.people.visible&&!terrainView.cart.visible));
    await scrub(680);assert.ok(await p.evaluate(()=>terrainView.u.damage.value)>progress[0]);
    await scrub(580);assert.equal(await p.evaluate(()=>terrainView.u.damage.value),progress[0]);
+   assert.deepEqual(await fragments(),fallen);
    const moving=await p.evaluate(()=>{
     // Exercise the reduced-cost moving pass and the full detail pause.
     const r=terrainView,scale=r.resolution;
@@ -113,6 +117,7 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   }
   assert.equal(await p.innerText('#sequence'),'重建过程');
   await click('#sequence');await scrub(0);await at(9.6518);
+  assert.ok(!await p.isVisible('#street'));
   assert.match(await p.innerText('#siteRecord'),/奠基施工/);
   await scrub(325);assert.match(await p.innerText('#siteRecord'),/架设桥面/);
   assert.match(await p.innerText('#reviewText'),/有效建设/);
@@ -162,6 +167,29 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   await p.evaluate(()=>jumpReview(winterFrames.reduce((a,b)=>a.temperature<b.temperature?a:b).t));await shot('cold');
   await click('#backLive');assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
   await click('#landNow');
+  if(!process.env.NOGL){
+   // Enter directly from the panorama and leave the current world paused.
+   await click('#street');await shot('concourse');
+   const walking=()=>p.evaluate(()=>[stationVisit,walkDistance,stationAerial,stationAz,stationTilt,stationZoom]);
+   assert.equal(await p.evaluate(()=>stationVisit),'street');
+   assert.equal(await p.inputValue('#destination'),'city1');
+   assert.ok(await p.evaluate(()=>terrainView.people.visible&&terrainView.cart.visible));
+   const eye=()=>p.evaluate(()=>terrainView.u.eye.value.toArray());
+   const plaza=await eye();
+   const slide=async n=>{await p.locator('#walkDistance').evaluate((el,n)=>{el.value=n;el.dispatchEvent(new Event('input'));},n);await paint();};
+   await slide(18);assert.notDeepEqual(await eye(),plaza);
+   await slide(0);assert.deepEqual(await eye(),plaza);
+   await slide(5);const held=await walking();
+   await click('#openSurvey');await click('#backLive');assert.deepEqual(await walking(),held);
+   await click('#fly');const bearing=await p.evaluate(()=>stationAz);
+   await p.waitForFunction(n=>Math.abs(stationAz-n)>.002,bearing);
+   await click('#fly');assert.equal(await p.evaluate(()=>stationVisit),'hover');
+   const locked=await walking();await paint();assert.deepEqual(await walking(),locked);
+   await click('#panorama');assert.equal(await p.evaluate(()=>stationVisit),'');
+   assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
+  }else{
+   assert.ok(!await p.isVisible('#street')&&!await p.isVisible('#fly'));
+  }
   await p.selectOption('#destination','city1');
   if(!process.env.NOGL)await click('#aerial');
   for(const site of ['1','2','3']){
@@ -190,6 +218,13 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   await stop(5);await at(7.48);
   if(!process.env.NOGL)assert.equal(await p.evaluate(()=>terrainView.u.weather.value.w),1);
   await topic(2);await stop(4);await at(27.4);
+  if(!process.env.NOGL){
+   await click('#street');assert.ok(await p.evaluate(()=>!terrainView.people.visible&&!terrainView.cart.visible));
+   await stop(6);assert.ok(await p.evaluate(()=>terrainView.people.visible&&terrainView.cart.visible));
+   const crew=()=>p.evaluate(()=>[...terrainView.people.instanceMatrix.array,terrainView.cart.position.x,terrainView.cart.position.z]);
+   const positions=await crew();await stop(1);assert.notDeepEqual(await crew(),positions);
+   await stop(6);assert.deepEqual(await crew(),positions);await stop(4);
+  }
   if(!process.env.NOGL)assert.equal(await p.evaluate(()=>terrainView.u.weather.value.y),1);
   await topic(3);await stop(8);await at(9.64);
   assert.match(await p.innerText('#siteRecord'),/1851/);

@@ -10,6 +10,7 @@ function stationList(s){
 }
 const planLabel={ring:'环城',bridge:'桥城',vault:'穹顶城'};
 function pointAtSite(id,manual=true,above=false){
+ clearVisit();
  const {targets}=stationList(review?.view||state),where=targets.find(x=>x.id===id);
  if(manual)userCamera();
  stationAerial=above&&where?.plan?Number(id.slice(4)):0;
@@ -37,13 +38,24 @@ function stationReadings(s){
  const status=damage>0?'街区受损 · 生存余量 '+s.civilization.eco.health.toFixed(1):s.civilization.climate.bodyState==='脱水'?'已封仓 · 地面熄灯':local.work<120?buildStep:shutters>=.995?'防护闸接近闭合':shutters>.08?'防护闸闭合 '+Math.round(shutters*100)+'%':'聚落在运转';
  const label=selected?.plan?planLabel[selected.plan]+' · ':'';
  const ruin=local.remains.find(x=>'city'+x.owner===selected?.id);
+ const tradition=s.civilization.schools&&selected?.plan?['观星','避难','远航'][local.settlements.find(x=>'city'+x.owner===selected.id).tradition]:'';
  const siteInfo=ruin?'遗迹 · '+Math.floor(ruin.years)+' 年':selected?.info||'';
- setText('siteRecord',label+(city?status:siteInfo));
+ setText('siteRecord',label+(city?status:siteInfo)+(tradition?' · '+tradition:''));
  const aerial=$('aerial');
  aerial.hidden=!selected?.plan||!bodyRenderer?.available||terrainFailed;
- setText('aerial',stationAerial?'平视':'俯瞰');
- aerial.setAttribute('aria-pressed',String(!!stationAerial));
- aerial.title=stationAerial?'返回地面看聚落':'俯瞰所选聚落，拖动旋转，滚轮或双指缩放';
+ const entry=selected?.plan?local.settlements.find(x=>'city'+x.owner===selected.id):local.settlements.find(x=>!x.ruin);
+ const allowed=!!(entry&&bodyRenderer?.available&&!terrainFailed&&(!review||selected?.plan)&&(!selected||selected.plan));
+ const street=stationVisit==='street',flying=stationVisit==='fly';
+ $('street').hidden=!allowed||!entry.ruin&&local.work<67;
+ $('fly').hidden=!allowed;
+ $('streetSteps').hidden=!street;
+ if(street&&Math.abs(+$('walkDistance').value-walkDistance)>.05)$('walkDistance').value=walkDistance;
+ pressing($('street'),street);pressing($('fly'),flying);
+ setText('flyText',flying?'悬停':stationVisit==='hover'?'续飞':'巡航');
+ $('fly').title=flying?'停在当前位置，拖动可调节角度':'沿城外低空绕行，只移动镜头';
+ setText('aerial',stationAerial&&!stationVisit?'平视':'俯瞰');
+ aerial.setAttribute('aria-pressed',String(!!stationAerial&&!stationVisit));
+ aerial.title=stationAerial&&!stationVisit?'返回地面看聚落':'俯瞰所选聚落，拖动旋转，滚轮或双指缩放';
  $('destination').disabled=!targets.length;
  const lat=siteLatitude,lon=Math.round(siteLongitude*180/Math.PI);
  const place=stationTerrain.places.findIndex(p=>p.lat===lat&&p.lon===lon);
@@ -66,6 +78,35 @@ function setRegion(lat,lon){
  $('latitude').value=lat;$('longitude').value=lon;
  setLatitude();canvasDirty=true;
 }
+function moveAlongStreet(value){
+ const pos=Math.min(18,Math.max(0,value));
+ if(pos===walkDistance)return;
+ const face=d=>Math.atan2(3.18*Math.min(1,d/3.2),31-d);
+ stationAz+=face(walkDistance)-face(pos);
+ walkDistance=pos;canvasDirty=true;
+}
+function visitDistrict(next){
+ const s=review?.view||state,{local}=stationList(s);
+ const site=local.settlements.find(x=>'city'+x.owner===$('destination').value)??local.settlements.find(x=>!x.ruin);
+ if(!site||!bodyRenderer?.available||terrainFailed)return;
+ const prior=stationVisit,id='city'+site.owner;
+ userCamera();
+ if(next==='fly'&&(prior==='hover'||prior==='fly')){
+  stationVisit=prior==='fly'?'hover':'fly';
+ }else{
+  dissolve();
+  if(next===prior){pointAtSite(id,false);return;}
+  pointAtSite(id,false,true);
+  stationVisit=next;
+  if(next==='street'){
+   stationAz=BodyRenderer.entrance(site).az;
+   stationTilt=.103;stationZoom=1.13;
+  }else{
+   stationTilt=-.33;stationZoom=w<=860&&h>w?1.17:1.45;
+  }
+ }
+ stationReadings(s);canvasDirty=true;
+}
 function stationControls(){
  // Expanding the review while paused must also reframe the camera.
  if(typeof ResizeObserver!=='undefined'){
@@ -83,14 +124,17 @@ function stationControls(){
   prefs();
  };
  $('destination').onchange=e=>pointAtSite(e.target.value);
- $('aerial').onclick=()=>{dissolve();pointAtSite($('destination').value,true,!stationAerial);};
+ $('aerial').onclick=()=>{dissolve();pointAtSite($('destination').value,true,!stationAerial||!!stationVisit);};
+ $('street').onclick=()=>visitDistrict('street');
+ $('walkDistance').oninput=e=>{userCamera();moveAlongStreet(+e.target.value);};
+ $('fly').onclick=()=>visitDistrict('fly');
  $('panorama').onclick=()=>pointAtSite('');
  for(let i=0;i<3;i++){
   const button=document.createElement('button');button.style.color='rgb('+colors[i]+')';
   button.onclick=()=>{
    userCamera();const s=review?.view||state;
    const l=skyAt(s,siteLatitude,siteLongitude)[i];
-   stationAerial=0;stationAz=l.az;stationZoom=1;stationTilt=Math.min(1,l.alt*.8);$('destination').value='';
+   clearVisit();stationAerial=0;stationAz=l.az;stationZoom=1;stationTilt=Math.min(1,l.alt*.8);$('destination').value='';
   };
   $('sunList').append(button);
  }
@@ -111,14 +155,14 @@ function frameSuns(s){
  const separation=wrapBearing(beta.az-anchor.az);
  const fade=Math.max(0,Math.min(1,(beta.alt+.41)/.48));
  const portrait=w<=860&&h>w;
- stationAerial=0;stationAz=anchor.az+separation*(portrait?.53:h<=510?.682:.612)*fade;
+ clearVisit();stationAerial=0;stationAz=anchor.az+separation*(portrait?.53:h<=510?.682:.612)*fade;
  stationTilt=Math.max(.095,Math.min(1,beta.alt-.667));
  $('destination').value='';
 }
 function autoShot(id,label,follow=''){
  if(station!==(id==='land')||station&&follow!==filmFollow)dissolve();
  if(id==='land'){
-  toggleStation(true);stationAerial=0;stationZoom=1;stationTilt=0;
+  toggleStation(true);clearVisit();stationAerial=0;stationZoom=1;stationTilt=0;
   if(follow.startsWith('city'))pointAtSite(follow,false);
   else if(follow==='sky')frameSuns(review?.view||state);
  }else if(station||cameraMode!==id)focusOn(id);

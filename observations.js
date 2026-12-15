@@ -68,7 +68,7 @@ function readFrame(record,base,events){
    radiationTemperature:f.radiationTemperature,planetDistances:f.planetDistances};
  const logs=events.filter(e=>e.t<=f.t+1e-9).slice(0,4);
  return {...base,t:f.t,p:f.p,reason:f.causeEnd,retiredPlanet:f.endTime!=null?{at:f.endTime}:null,
-   civilization:{t:f.t,number:f.no,alive:f.alive,terminal:f.terminal,planet:{p:f.planet},climate,
+   civilization:{t:f.t,number:f.no,alive:f.alive,terminal:f.terminal,schools:bc.schools,narrativeSeed:bc.narrativeSeed,planet:{p:f.planet},climate,
      born:f.aliveSince,lifespan:f.alive?(f.t-f.aliveSince)*1000:0,rules:bc.rules,suitable:f.suitable,
      history:{recovery:f.recovery},eco:{health:f.health,collapsed:f.collapsed,extinct:f.extinct,phase:f.phase,hasSettled:f.hasSettled},
      ruinDates:Object.fromEntries(events.filter(e=>e.kind==='death'&&e.t<=f.t+1e-9).map(e=>[e.civilizationNo,e.year??e.t*1000])),

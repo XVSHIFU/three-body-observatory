@@ -374,8 +374,18 @@ body.chartReview #research{display:block}
 
 /* Land survey. Keep the long time scale separate from discrete chapter stops. */
 .reviewing #openSurvey,.dual #openSurvey,.surveying #review>:not(#surveyPanel){display:none!important}
-#openSurvey{display:flex;align-items:center;gap:6px;width:fit-content;margin-left:auto;border:1px solid #bddde849;border-radius:7px;padding:5px 10px;margin-top:6px;font-size:12px;color:#c1f9ee}
-#openSurvey svg{width:15px;height:15px;display:block}
+.visitActions{display:flex;align-items:center;justify-content:flex-end;gap:5px}
+.visitActions button{display:flex;align-items:center;gap:5px;width:fit-content;white-space:nowrap;border:1px solid #bddde849;border-radius:7px;padding:5px 10px;margin-top:6px;font-size:12px;color:#c1f9ee}
+.visitActions svg{width:15px;height:15px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ground #stationView .visitActions button[aria-pressed=true]{background:#b1f2ec;color:#091f28}
+.ground #stationView .visitActions button{min-height:29px}
+@media(max-width:860px){
+ .visitActions{gap:3px}
+ .ground #stationView .visitActions button{min-height:26px;padding:3px 6px;font-size:11px;margin-top:4px}
+ .visitActions svg{width:13px;height:13px}
+}
+@media(max-width:425px), (max-height:500px){.visitActions button:not(#openSurvey) svg{display:none}}
+@media(max-width:360px){#openSurvey svg{display:none}}
 .surveyHead,.surveyNav,.surveyNav>div,#surveySteps{display:flex;align-items:center;justify-content:space-between;gap:5px}
 #surveyList{background:#213749aa;color:#c7f0f0;font-size:13px;font-weight:500;width:auto;min-width:124px;padding:4px 8px;border:1px solid #82c9d345;border-radius:6px}
 #surveySeed,#surveyCount{color:#a6bdce;letter-spacing:.04em;font-size:12px}
@@ -401,4 +411,28 @@ body.chartReview #research{display:block}
  #openSurvey{min-height:28px;padding:3px 7px;margin-top:3px}
  .surveying #speedButton{max-width:112px;gap:4px}
  .surveying #speedText{font-size:12px}
+}
+
+#streetSteps{display:flex;width:min(195px,100%);box-sizing:border-box;align-items:center;justify-content:flex-end;gap:8px;font-size:11px;color:#d1ebe8;white-space:nowrap;margin:6px 0 0 auto;padding:2px 8px;border:1px solid #ceeaff30;border-radius:7px;background:#0b1725bd;backdrop-filter:blur(8px)}
+#walkDistance{min-width:0;flex:1;height:25px;cursor:ew-resize;accent-color:#9df2df;touch-action:none}
+@media(max-height:665px){
+ #streetSteps{margin-top:3px;padding-block:0}
+ #walkDistance{height:21px}
+}
+@media(max-width:510px), (max-height:510px) and (orientation:landscape){
+ .ground #stationView:has(#streetSteps:not([hidden])) #sunList{display:none}
+ .ground #stationView:has(#streetSteps:not([hidden])) #siteRecord{line-height:1.3}
+ #streetSteps{width:min(164px,100%);gap:4px;padding-inline:5px;margin-top:3px}
+}
+@media(max-height:510px) and (orientation:landscape){
+ .ground #stationView:has(#streetSteps:not([hidden])) #siteRecord{display:none}
+ #streetSteps{height:23px}
+}
+@media(max-width:425px){
+ /* The destination already includes the civilization number. Keep the
+    left readout clear of the distance control on narrow portrait screens. */
+ .ground:has(#stationView #aerial:not([hidden])) #civilizationStatus{display:none}
+ .ground:has(#stationView #aerial:not([hidden])) .telemetry{max-width:calc(46vw - 2 * var(--edge) - 4px)}
+ .ground:has(#stationView #aerial:not([hidden])) .year{white-space:nowrap}
+ .ground:has(#stationView #aerial:not([hidden])) #yearNumber{font-size:clamp(17px,5.4vw,22px);padding-inline:1px;letter-spacing:0}
 }

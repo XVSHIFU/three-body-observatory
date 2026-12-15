@@ -159,8 +159,11 @@ function stationState(s,lat,lon=0){
  const settlements=(c.sites||landscapeData.siteHistory(c)).map(([owner,stage])=>({owner,stage,bearing:stationBearing(owner),brightness:0,ruin:true}));
  if(c.alive)settlements.unshift({owner:c.number,stage:c.story.stage,bearing:stationBearing(c.number),brightness:illumination,ruin:false});
  for(const town of settlements){
+  // Optional schools have an actual preference in the civilization model.
+  // Otherwise the building style comes from the district's inherited plan.
   town.plan=stationTerrain.plan(s.seed,town.owner);
   town.layout=stationTerrain.blueprint(s.seed,town.owner);
+  town.tradition=c.schools?((c.narrativeSeed>>>0)%3+town.owner-1)%3:town.layout.key%3;
  }
  const facilities=Object.entries(c.engineering?.facilities||{}).map(([id,f])=>({id,bearing:({refuge:-1.6,power:-1.23,watch:-.94,voyage:-.55,orbit:-.22})[id],condition:f.condition,built:f.built}));
  // The model accumulates productive years only when awake and safe.
@@ -392,13 +395,18 @@ function paintLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false){
    if(!terrainView)terrainView=new BodyRenderer.SurfaceRenderer(bodyRenderer,field);
    const aerial=stationAerial&&local.settlements.find(x=>x.owner===stationAerial);
    if(stationAerial&&!aerial){
+    clearVisit();
     stationAerial=0;stationZoom=zoom=1;stationTilt=tilt=0;stationAz=bearing=1.13;
+   }else if(aerial&&stationVisit==='street'&&!aerial.ruin&&local.work<67){
+    // The plaza has not been built yet. Keep following its settlement.
+    clearVisit();stationZoom=zoom=w<=860&&h>w?1.32:1.63;
+    stationAz=bearing=aerial.bearing+.5;stationTilt=tilt=-.77;
    }
-   const viewport=aerial&&framed&&!clean?cityViewport(w,h):null;
-   terrainView.render({ctx:g,field,state:s,local,aerial,viewport,w,h,dpr,quality,az:bearing,tilt,zoom,framed,labels:showLabels,stars:showStars,glow,clean,clock:review?.view===s?review.t:s.t,moving:pointers.size>0||(review?review.playing:!stopped())});
+   const viewport=aerial&&!stationVisit&&framed&&!clean?cityViewport(w,h):null;
+   terrainView.render({ctx:g,field,state:s,local,aerial:stationAerial&&aerial,visit:stationVisit,walkDistance,viewport,w,h,dpr,quality,az:bearing,tilt,zoom,framed,labels:showLabels,stars:showStars,glow,clean,clock:review?.view===s?review.t:s.t,moving:stationVisit==='fly'||pointers.size>0||(review?review.playing:!stopped())});
    return;
   }catch(e){
-   terrainFailed=true;
+   clearVisit();stationAerial=0;terrainFailed=true;
    console.warn('Using simplified panorama.',e);
   }
  }

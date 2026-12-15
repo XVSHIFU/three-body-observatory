@@ -1,4 +1,7 @@
 import * as T from './vendor/three.module.js';
+import {quarter,residents,loadingCart} from './quarter.js';
+export const cart=()=>loadingCart(new Builder(null,0));
+export const walkers=material=>residents(new Builder(null,0),material);
 
 // Architecture is merged into static batches. The last component in material
 // describes what a surface is made of. Light, frost and dust are evaluated later.
@@ -253,6 +256,22 @@ export function station(field,quality){
    for(let k=0;k<4;k++){
     const size=extent*(.43+b.rand()*.9)*(field.type===1?.42:1);
     b.cylinder(x+3*k,y+size*.35,z+k,extent*.62,size*2,rock,.55,6,[.12,a,-.16],.82);
+   }
+  }
+ }
+ // Veins of loose scree follow the rock faces and flank the cut banks.
+ if(field.type===0||field.type===2){
+  b.key=field.seed*2231+1331;
+  const groups=quality==='eco'?27:52;
+  for(let i=0;i<groups;i++){
+   const a=(i+b.rand())*tau/groups,d=218+128*b.rand(),x=d*Math.sin(a),z=-d*Math.cos(a);
+   const size=1.44+4.01*b.rand(),count=3+Math.floor(b.rand()*4);
+   for(let k=0;k<count;k++){
+    const u=x+size*(b.rand()-.5)*5,v=z+size*(b.rand()-.5)*3;
+    const level=field.height(u,v),r=size*(.36+b.rand()*.64);
+    if(level< -22.3)continue;
+    const g=b.shape('shard',()=>new T.DodecahedronGeometry(1,0));
+    b.place(g,u,level-r*.37,v,r*1.32,r*.69,r*.81,rock,[.22,a,.22],.76+b.rand()*.36);
    }
   }
  }
@@ -1048,11 +1067,11 @@ export function sites(field,local){
   b.working=!info.ruin&&local.work<120;
   if(b.working)b.phases=[];
   if(damage)b.role=1;
-  town(b,info);
+  town(b,info);quarter(b,info);
   b.assemble(0,0,0);
   b.working=false;
   if(damage){
-   b.role=-1;town(b,{...info,ruin:true});b.endBlock();
+   b.role=-1;const wreck={...info,ruin:true};town(b,wreck);quarter(b,wreck);b.endBlock();
   }
  }
  b.record=false;
@@ -1155,4 +1174,38 @@ export function deliver(mesh,site,time){
   mesh.setMatrixAt(i,carriage);
  }
  mesh.instanceMatrix.needsUpdate=true;
+}
+
+// Fragments share the foundation time of the wall that released them.
+// Their trajectories can be evaluated in either direction without a cache.
+export function fragments(field,impacts,material){
+ const b=new Builder(field,1903);
+ b.box(0,0,0,.79,.23,.54,ceramic);
+ b.box(.12,.13,-.16,.42,.072,.14,steel);
+ const count=Math.min(impacts.length/3,160)*4;
+ const mesh=new T.InstancedMesh(b.build(),material,count);
+ mesh.frustumCulled=false;mesh.renderOrder=1;
+ mesh.userData.traces=Array.from({length:count},(_,i)=>{
+  const j=3*Math.floor(i/4),seed=field.seed+i*9371;
+  const pick=k=>field.hash(seed+k),a=pick(1)*tau;
+  const x=impacts[j],z=impacts[j+2],delay=impacts[j+1]+.072+.061*pick(3);
+  const radius=1.21+pick(4)*4.5,dx=Math.sin(a)*radius,dz=Math.cos(a)*radius;
+  return {x,z,dx,dz,delay,a,size:.26+pick(5)*.93,lift:2+6*pick(6),reach:1.11+5.59*pick(7),
+   bottom:Math.max(-23,Math.min(-17.21,field.height(x+dx,z+dz)))};
+ });
+ return mesh;
+}
+const tumble=new T.Euler();
+export function scatter(mesh,damage){
+ let count=0;
+ for(const f of mesh.userData.traces){
+  const u=(damage-f.delay)/.172;
+  if(u<0||u>1.24)continue;
+  const t=Math.min(1,u),size=f.size*Math.min(1,(1.24-u)*4.17);
+  carriage.makeRotationFromEuler(tumble.set(5.93*t+f.a,3.14*t,7.87*t-f.a));
+  carriage.scale(unit.setScalar(size));
+  carriage.setPosition(f.x+f.dx*t,(-17+f.lift)*(1-t)+f.bottom*t+4*f.reach*t*(1-t),f.z+f.dz*t);
+  mesh.setMatrixAt(count++,carriage);
+ }
+ mesh.count=count;mesh.instanceMatrix.needsUpdate=true;
 }
