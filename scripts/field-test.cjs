@@ -111,6 +111,26 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
    assert.notDeepEqual(await eye(),from);
    await shot('bridgeAbove');
   }
+  assert.equal(await p.innerText('#sequence'),'重建过程');
+  await click('#sequence');await scrub(0);await at(9.6518);
+  assert.match(await p.innerText('#siteRecord'),/奠基施工/);
+  await scrub(325);assert.match(await p.innerText('#siteRecord'),/架设桥面/);
+  assert.match(await p.innerText('#reviewText'),/有效建设/);
+  if(!process.env.NOGL){
+   assert.deepEqual(await p.evaluate(()=>[stationAerial,terrainView.town.geometry.hasAttribute('assembly'),terrainView.fleet.visible]),[2,true,false]);
+   const progress=await p.evaluate(()=>terrainView.u.work.value);
+   assert.ok(progress>47&&progress<49);
+   await scrub(522);assert.ok(await p.evaluate(()=>terrainView.fleet.visible));
+   const matrix=()=>p.evaluate(()=>Array.from(terrainView.fleet.instanceMatrix.array));
+   const placement=await matrix();
+   await scrub(655);assert.notDeepEqual(await matrix(),placement);
+   await scrub(522);assert.deepEqual(await matrix(),placement);
+   await scrub(325);assert.equal(await p.evaluate(()=>terrainView.u.work.value),progress);
+  }
+  await scrub(1000);await at(9.8);await shot('completedBridge');
+  assert.match(await p.innerText('#siteRecord'),/聚落在运转/);
+  if(!process.env.NOGL)assert.deepEqual(await p.evaluate(()=>[terrainView.town.geometry.hasAttribute('assembly'),terrainView.fleet.visible]),[false,true]);
+  await click('#sequence');
   await p.selectOption('#destination','city1');assert.match(await p.innerText('#siteRecord'),/遗迹/);
   assert.match(await p.innerText('#siteRecord'),/环城/);
   assert.equal(await p.evaluate(()=>stationAerial),0);
@@ -123,6 +143,7 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
    assert.equal(await p.evaluate(()=>settlementLight(review.view.civilization)>0),id==='awaken');await shot(id);
    if(!process.env.NOGL){
     const site=await p.evaluate(()=>[terrainFailed,terrainView.town.geometry.uuid,terrainView.u.lit.value>0]);
+    assert.equal(await p.evaluate(()=>terrainView.fleet.visible),id==='awaken');
     sameCity??=site[1];assert.deepEqual(site,[false,sameCity,id==='awaken']);
    }
   }

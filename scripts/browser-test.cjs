@@ -49,6 +49,19 @@ const release=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
  await page.locator('#delta').selectOption('same');
  await page.waitForFunction(()=>document.querySelector('#deltaInfo').textContent.includes('0.000e+0'));await click('#quitCompare');
  await click('[data-mode="quiet"]');await click('#settings');await shot('settings');await click('[data-pane="world"]');
+ // The preview is a dry run of generation. No initialized world is replaced.
+ const liveId=await page.evaluate(()=>worldId);
+ const map=()=>page.evaluate(()=>document.getElementById('seedSky').toDataURL());
+ const initial=await map();
+ await page.fill('#worldSeed','8');await frame();
+ assert.match(await page.innerText('#seedDescription'),/穹顶城/);
+ assert.notEqual(await map(),initial);await shot('seed-preview');
+ await page.fill('#worldSeed','4294967296');assert.ok(await page.isDisabled('#applySeed'));
+ await page.fill('#worldSeed','4294967295');assert.ok(await page.isEnabled('#applySeed'));
+ await click('#drawSeed');assert.match(await page.inputValue('#worldSeed'),/^\d+$/);
+ await page.fill('#worldSeed','2');assert.equal(await map(),initial);
+ assert.equal(await page.evaluate(()=>worldId),liveId);
+ assert.deepEqual(await page.evaluate(()=>latestCheckpoint),before.checkpoint);
  const download=page.waitForEvent('download');await click('#export');const saved=JSON.parse(fs.readFileSync(await (await download).path(),'utf8'));
  assert.equal(saved.checkpoint.physics.t,5.2);assert.equal(saved.checkpoint.civilization.number,1);
  assert.equal(saved.chronicle.length,11);assert.deepEqual(saved.checkpoint,before.checkpoint);
@@ -80,6 +93,14 @@ const release=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   assert.match(await page.innerText('#civIdentity'),/第 2 号文明/);
   console.log('Legacy import and rebuild verified.');
  }
+ await click('#settings');await click('[data-pane="world"]');
+ await page.fill('#worldSeed','8');await click('#applySeed');
+ await page.waitForFunction(()=>!loading&&scene.seed===8&&state.t===0);
+ assert.equal(await page.evaluate(()=>scene.familyName),await page.innerText('#seedFamily'));
+ const start=await page.evaluate(()=>structuredClone(latestCheckpoint));
+ const world8=await page.evaluate(()=>worldId);
+ await click('#replayWorld');await page.waitForFunction(id=>!loading&&worldId!==id,world8);
+ assert.deepEqual(await page.evaluate(()=>latestCheckpoint),start);
  assert.deepEqual(errors,[]);console.log('offline smoke tests passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

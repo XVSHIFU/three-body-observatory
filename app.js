@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id),canvas=$('universe'),ctx=canvas.getContext('2d',{alpha:false});
 const colors=['194,224,255','255,201,129','255,119,65'],names=['α','β','γ'];
-function freshWorld(){return generateWorld(crypto.getRandomValues(new Uint32Array(1))[0]);}
+function randomSeed(){return crypto.getRandomValues(new Uint32Array(1))[0];}
+function freshWorld(){return generateWorld(randomSeed());}
 let canvasDirty=true,w=innerWidth,h=innerHeight,dpr=1,state=null,twin=null,busy=false,ready=false,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,speed=170,customSpeed=170,credit=0,last=0,lastUI=0,scene=freshWorld(),history=[],generation=0;
 let yaw=.15,pitch=.30,roll=0,distance=5.3,cameraMode='orbit',frame='inertial',freePos=[0,0,5.3],target=[0,0,0],autoOrbit=!paused,showTrails=true,showLabels=true,showStars=true,glow=1,trailLength=12,compare='',clean=false;
 let showPlanet=true,lastEventKey='',bodyScale=0;
@@ -175,7 +176,8 @@ function init(newScene=scene,center=true,onReady=null){
    if(request.checkpoint){paused=true;compare=['same','half','perturb'].includes(request.compare)?request.compare:'';$('compare').value=compare;restoreView(request.view);}
    $('sceneName').textContent=scene.name||'自定义三体';$('sceneNote').textContent=scene.note||'自定义初始状态';
    $('worldSeed').value=Number.isInteger(scene.seed)?String(scene.seed):'';
-   $('modelVersion').textContent='三体文明模拟 · 1.0';$('modelHelp').textContent='引力演算叠加科幻外围约束，同一世界持续演化，不自动重置轨道。文明能否延续取决于环境与生存条件。';$('seedInfo').textContent=Number.isInteger(scene.seed)?`种子 ${scene.seed} · ${scene.familyName}。相同种子可重演相同初值。`:'自定义初值世界。';
+   $('modelVersion').textContent='三体文明模拟 · 1.0';$('modelHelp').textContent='引力演算叠加科幻外围约束，同一世界持续演化，不自动重置轨道。文明能否延续取决于环境与生存条件。';$('seedInfo').textContent=Number.isInteger(scene.seed)?(scene.example?'示例 · ':'')+'种子 '+scene.seed+' · '+(scene.familyName||'自定义初值'):'自定义初值世界';
+   previewSeed();
    $('sceneEditor').value=JSON.stringify({m:scene.m,p:scene.p,v:scene.v,h:scene.h||.0002,observer:scene.observer,...(scene.model?{model:scene.model}:{}),...(scene.historyPolicy?{historyPolicy:scene.historyPolicy}:{}),...(scene.confinement?{confinement:scene.confinement}:{})},null,2);
    resetObservations(request);$('notice').hidden=true;lastSave=performance.now();onReady?.();
   }
@@ -312,7 +314,12 @@ async function importCivilizationArchive(s){
 function newWorld(seed){try{const next=seed===undefined?freshWorld():generateWorld(seed);next.schools=$('schools').checked;resetCamera();init(next,true,()=>{paused=reduced;notify(`新世界已生成 · 种子 ${next.seed}`);});}catch(e){notify(e.message,true);}}
 $('newWorld').onclick=$('restartWorld').onclick=()=>newWorld();
 $('replayWorld').onclick=()=>{resetCamera();init(scene,true,()=>notify('已重演相同初值，轨道与事件会再次复现。'));};
-$('applySeed').onclick=()=>{const raw=$('worldSeed').value.trim();if(!/^\d{1,10}$/.test(raw)){notify('请输入 0～4294967295 的整数种子。');return;}newWorld(Number(raw));};
+$('worldSeed').oninput=previewSeed;
+$('drawSeed').onclick=()=>{
+ $('worldSeed').value=String(randomSeed());
+ previewSeed();
+};
+$('applySeed').onclick=()=>{previewSeed();if(!$('applySeed').disabled)newWorld(Number($('worldSeed').value));};
 $('showChronicle').onchange=e=>$('chronicle').hidden=!e.target.checked;
 $('showPlanet').onchange=e=>showPlanet=e.target.checked;
 $('exportChronicle').onclick=async()=>{if(!state?.civilization)return;const id=worldId,snapshot=structuredClone(state.civilization),metadata={scene:scene.name,seed:scene.seed,generator:scene.generator,worldId:id};await chronicles.append(id,snapshot.logs);const events=(await chronicles.all(id)).filter(e=>e.t<=snapshot.t+1e-9&&(!Number.isSafeInteger(e.id)||e.id<=snapshot.eventSerial));download(JSON.stringify({format:'observatory-archive/v1',...metadata,model:'轨道观测与随机文明纪事；非真实气候或社会预测',civilization:{...snapshot,logs:events}},null,2),'civilization-archive.json');notify('本机已保存的完整文明日志已导出。');};

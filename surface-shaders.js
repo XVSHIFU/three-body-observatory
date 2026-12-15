@@ -7,7 +7,7 @@ uniform vec4 lens;
 uniform float aperture,overhead,principalX;
 uniform vec2 screen;
 uniform sampler2D grains;
-uniform float day,heat,ice,lit,time,stars,glow,phase,terrain,shutters,damage;
+uniform float day,heat,ice,lit,time,stars,glow,phase,terrain,shutters,damage,work;
 uniform float contribution[3],emission[3];
 float sat(float x){return clamp(x,0.,1.);}
 float rnd(vec2 x){
@@ -180,10 +180,17 @@ vec4 projectLocal(vec3 d){
 // Camera, depth and reflected passes all use the same rigid transformation.
 const structural=`
 attribute vec4 foundation;
-uniform float damage,shutters;
+attribute vec3 assembly;
+uniform float damage,shutters,work;
 attribute vec2 surface;
 bool settle(inout vec3 p,inout vec3 n){
  if(surface.x==13.)p.y-=3.72*(1.-shutters);
+ if(assembly.z!=0.){
+  float t=smoothstep(assembly.x,assembly.y,work);
+  if(assembly.z<0.)t=1.-t;
+  if(t<=0.)return false;
+  p.y-=abs(assembly.z)*(1.-t);
+ }
  if(damage<=0.||foundation.z==0.||foundation.w==0.)return true;
  float t=clamp((damage-foundation.z)/.245,0.,1.);
  if(foundation.w<0.){
@@ -215,7 +222,12 @@ varying vec2 material;
 varying vec3 wp,norm;
 uniform float waterLine;
 void main(){
- wp=(modelMatrix*vec4(position,1.)).xyz;norm=mat3(modelMatrix)*normal;material=surface;
+ #ifdef USE_INSTANCING
+  mat4 objectWorld=modelMatrix*instanceMatrix;
+ #else
+  mat4 objectWorld=modelMatrix;
+ #endif
+ wp=(objectWorld*vec4(position,1.)).xyz;norm=mat3(objectWorld)*normal;material=surface;
  if(!settle(wp,norm)){gl_Position=vec4(0.,0.,2.,1.);return;}
  vec3 ray=wp-eye;
  #ifdef MIRROR
@@ -548,6 +560,7 @@ void main(){
  if(depth<87.&&wp.y<-.5&&dot(village,village)>0.){
   vec3 base=texture2D(contacts,(wp.xz-village)/176.+.5).gba;
   float lift=sat((wp.y+18.)*.095);
+  base*=.14+.86*smoothstep(.0,103.,work);
   if(id==0)c*=1.-base.x*.81*(1.-damage);
   vec3 pool=vec3(.88,.335,.092)*base.y+vec3(.12,.686,.944)*base.z;
   c+=pool*warm*(.21+.48*(1.-day))*(1.-lift)*(.53+.47*sat(n.y));

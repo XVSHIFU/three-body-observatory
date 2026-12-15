@@ -33,7 +33,8 @@ function stationReadings(s){
  const selected=targets.find(x=>x.id===$('destination').value);
  const {shutters,damage}=local.conditions;
  const city=selected&&selected.id==='city'+s.civilization.number&&s.civilization.alive;
- const status=damage>0?'街区受损 · 生存余量 '+s.civilization.eco.health.toFixed(1):s.civilization.climate.bodyState==='脱水'?'已封仓 · 地面熄灯':shutters>=.995?'防护闸接近闭合':shutters>.08?'防护闸闭合 '+Math.round(shutters*100)+'%':'聚落在运转';
+ const buildStep=local.work<24?'奠基施工':local.work<67&&selected?.plan==='bridge'?'架设桥面':local.work<108?'街区扩建':'撤收吊机';
+ const status=damage>0?'街区受损 · 生存余量 '+s.civilization.eco.health.toFixed(1):s.civilization.climate.bodyState==='脱水'?'已封仓 · 地面熄灯':local.work<120?buildStep:shutters>=.995?'防护闸接近闭合':shutters>.08?'防护闸闭合 '+Math.round(shutters*100)+'%':'聚落在运转';
  const label=selected?.plan?planLabel[selected.plan]+' · ':'';
  setText('siteRecord',label+(city?status:selected?.info||''));
  const aerial=$('aerial');

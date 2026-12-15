@@ -21,9 +21,26 @@ const StationTerrain=(()=>{
  // Layout is a property of an era. Moving the camera to another latitude
  // changes the terrain, but preserves the city and all of its ruins.
  const forms=['ring','bridge','vault'];
+ // Pick odd generations directly. For an even generation exclude its
+ // neighbours, so adjacent cities contrast without a three-city cycle.
+ // A remote ruin can always be recovered in constant time, in any order.
  function plan(seed,owner){
-  const start=Math.floor(hash((seed??0)+48)*forms.length);
-  return forms[(start+owner-1)%forms.length];
+  const draw=i=>Math.floor(hash((seed??0)+48+Math.imul(i-1,0x9e3779b9))*3);
+  if(owner%2)return forms[draw(owner)];
+  const a=draw(owner-1),b=draw(owner+1);
+  return forms[a===b?(a+1+Math.floor(hash((seed??0)+47+owner)*2))%3:3-a-b];
+ }
+ function blueprint(seed,owner){
+  const key=hash((seed??0)^Math.imul(owner,0x85ebca6b))*4294967296;
+  const pick=i=>hash(key+i),form=plan(seed,owner);
+  if(form==='ring'){
+   const gates=[4,6,8][Math.floor(pick(0)*3)];
+   return {key,gates,axis:gates===6?0:Math.PI/gates,crown:.79+.4*pick(1)};
+  }
+  if(form==='bridge')return {key,gap:15+pick(0)*6,span:48+pick(1)*9,
+   rise:.83+pick(2)*.34,terraces:pick(3)>.5,stagger:pick(4)*3};
+  return {key,radius:15.2+pick(0)*4.8,wings:33+pick(1)*6,front:31+pick(2)*7,
+   ribs:10+Math.floor(pick(3)*4)*2,outer:pick(4)>.5};
  }
  function location(seed=0,latitude=28,longitude=0){
   const lat=Math.round(latitude*100)/100;
@@ -129,6 +146,6 @@ const StationTerrain=(()=>{
   if(cached?.key!==site.key)cached=create(site);
   return cached;
  }
- return {get,places,location,plan};
+ return {get,places,location,plan,blueprint};
 })();
 if(typeof module!=='undefined')module.exports=StationTerrain;

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {basin,station,sites,transit,positionTransit} from './architecture.js';
+import {basin,station,sites,transit,positionTransit,couriers,deliver} from './architecture.js';
 import {landVertex,landFragment,vaultVertex,vaultFragment,windVertex,windFragment,plumeVertex,plumeFragment,depthVertex,mirrorFragment} from './surface-shaders.js';
 
 const V=T.Vector3,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -92,7 +92,7 @@ function subset(geometry,index){
 }
 const remove=(scene,mesh)=>{
  if(!mesh)return;
- scene.remove(mesh);mesh.geometry.dispose();
+ scene.remove(mesh);if(mesh.isInstancedMesh)mesh.dispose();mesh.geometry.dispose();
 };
 export class SurfaceRenderer{
  constructor(host,field){
@@ -106,14 +106,16 @@ export class SurfaceRenderer{
   const contacts=new T.DataTexture(new Uint8Array(256*256*4),256,256);
   contacts.minFilter=contacts.magFilter=T.LinearFilter;
   const bank={contacts,eye:new V(),lens:new T.Vector4(),screen:new T.Vector2(),day:0,ice:0,heat:0,lit:0,time:0,phase:0,
-   terrain:0,damage:0,shutters:0,waterLine:-100,reflection:null,stars:1,glow:1,grains:this.grains,shadows:null,primary:0,texel:1,village:new T.Vector2(),
+   terrain:0,damage:0,shutters:0,work:120,waterLine:-100,reflection:null,stars:1,glow:1,grains:this.grains,shadows:null,primary:0,texel:1,village:new T.Vector2(),
    skySun:vecs(),lightDir:vecs(),starTint:sunColors.map(c=>new V(...c)),contribution:[0,0,0],emission:[0,0,0],
    sunMatrix:Array.from({length:4},()=>new T.Matrix4()),aperture:1,overhead:0,principalX:.5};
   this.u=Object.fromEntries(Object.entries(bank).map(([k,v])=>[k,{value:v}]));
   this.material=new T.ShaderMaterial({uniforms:this.u,vertexShader:landVertex,fragmentShader:landFragment,side:T.DoubleSide});
   this.shadowMaterial=new T.ShaderMaterial({uniforms:this.u,vertexShader:depthVertex,fragmentShader:'void main(){gl_FragColor=vec4(0.);}',colorWrite:false,side:T.DoubleSide});
   this.mirror=new T.ShaderMaterial({uniforms:this.u,defines:{MIRROR:1},vertexShader:landVertex,fragmentShader:mirrorFragment,side:T.DoubleSide});
-  for(const m of [this.material,this.shadowMaterial,this.mirror])m.defaultAttributeValues.foundation=[0,0,0,0];
+  for(const m of [this.material,this.shadowMaterial,this.mirror]){
+   m.defaultAttributeValues.foundation=[0,0,0,0];m.defaultAttributeValues.assembly=[0,0,0];
+  }
   this.sky=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:this.u,vertexShader:vaultVertex,fragmentShader:vaultFragment,depthWrite:false}));
   this.sky.frustumCulled=false;this.sky.renderOrder=9;this.scene.add(this.sky);
   const dust=new T.BufferGeometry(),seeds=new Float32Array(1800*3);
@@ -144,7 +146,7 @@ export class SurfaceRenderer{
    this.station=this.mesh(station(field,quality));
    this.key=key;this.townKey=null;
   }
-  const townKey=(local.conditions.damage>0?'hazard/':'')+local.settlements.map(x=>[x.owner,x.stage,x.ruin,x.plan].join(':')).join(',')+'|'+
+  const townKey=(local.conditions.damage>0?'hazard/':'')+(local.work<120?'assembly/':'')+local.settlements.map(x=>[x.owner,x.stage,x.ruin,x.plan].join(':')).join(',')+'|'+
    local.facilities.map(x=>x.id+(x.condition>0)).join(',');
   if(townKey!==this.townKey){
    remove(this.scene,this.town);
@@ -155,6 +157,9 @@ export class SurfaceRenderer{
    bakeContacts(this.u.contacts.value,this.station,this.town);
    remove(this.scene,this.service);
    const active=local.settlements.find(s=>!s.ruin);
+   remove(this.scene,this.fleet);
+   this.fleet=active?couriers(field,active,this.material):null;
+   if(this.fleet)this.scene.add(this.fleet);
    this.service=active?.stage>=2?this.mesh(transit(field,active),1):null;
    // Emit dust at the same foundations and times used for structural motion.
    const impacts=this.town?.geometry.userData.impacts;
@@ -193,7 +198,7 @@ export class SurfaceRenderer{
   const cast=inView||local.direct.some(s=>Math.cos(s.az-u.lens.value.x)<.08);
   const az=u.lens.value.x;
   const dial=u.eye.value.z*Math.cos(az)-u.eye.value.x*Math.sin(az)>-16;
-  const stamp=lights&&[lights,u.primary.value,dial,cast,cast&&u.damage.value,cast&&u.shutters.value].join('|');
+  const stamp=lights&&[lights,u.primary.value,dial,cast,cast&&u.damage.value,cast&&u.shutters.value,cast&&u.work.value].join('|');
   if(this.shadowStamp===stamp)return;
   this.shadowStamp=stamp;
   if(!stamp){this.renderer.initRenderTarget(this.target);return;}
@@ -205,6 +210,7 @@ export class SurfaceRenderer{
    this.scene.overrideMaterial=this.shadowMaterial;
    this.sky.visible=this.wind.visible=false;
    if(this.service)this.service.visible=false;
+   if(this.fleet)this.fleet.visible=false;
    if(this.town){this.town.visible=cast;this.town.geometry=this.depthTown;}
    const first=rocks.userData.endOfScree;
    rocks.setDrawRange(first,Infinity);
@@ -247,7 +253,7 @@ export class SurfaceRenderer{
   const height=Math.max(64,Math.round(size*u.screen.value.y/u.screen.value.x));
   if(!this.coast)this.coast=new T.WebGLRenderTarget(size,height);
   this.coast.setSize(size,height);
-  const stamp=[this.key,this.townKey,this.basin.geometry.id,...u.eye.value.toArray(),...u.lens.value.toArray(),u.principalX.value,u.aperture.value,u.waterLine.value,u.damage.value,u.lit.value,u.shutters.value,
+  const stamp=[this.key,this.townKey,this.basin.geometry.id,...u.eye.value.toArray(),...u.lens.value.toArray(),u.principalX.value,u.aperture.value,u.waterLine.value,u.damage.value,u.lit.value,u.shutters.value,u.work.value,
     Math.round(u.time.value*90),u.screen.value.x,u.screen.value.y].join('|');
   if(stamp===this.coastStamp)return;
   this.coastStamp=stamp;
@@ -326,7 +332,7 @@ export class SurfaceRenderer{
   u.time.value=clock??state.t;u.phase.value=field.hash(field.seed+407)*124;
   const {heat,frost,shutters,damage}=local.conditions;
   u.terrain.value=field.type;u.heat.value=heat;u.ice.value=frost;
-  u.damage.value=damage;u.shutters.value=shutters;
+  u.damage.value=damage;u.shutters.value=shutters;u.work.value=local.work;
   u.waterLine.value=field.type===1?-18.24-11*clamp((temp-48)/112):-9999;
   u.stars.value=+stars;u.glow.value=glow;
   const active=local.settlements.find(s=>!s.ruin);
@@ -369,8 +375,13 @@ export class SurfaceRenderer{
    const inView=this.townInView();
    this.shadowPass(local,inView);
    if(this.town)this.town.visible=inView;
+   if(this.fleet){
+    const opens=active.plan==='bridge'?67:active.plan==='vault'?19:10;
+    this.fleet.visible=inView&&!!u.lit.value&&local.work>=opens;
+    if(this.fleet.visible)deliver(this.fleet,active,u.time.value);
+   }
    if(this.service){
-    this.service.visible=inView&&!!u.lit.value;
+    this.service.visible=inView&&!!u.lit.value&&local.work>=117;
     positionTransit(this.service,active,u.time.value);
    }
    // Lower the grid density only while the existing adaptive resolution

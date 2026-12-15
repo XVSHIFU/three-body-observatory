@@ -334,3 +334,40 @@ body.chartReview #research{display:block}
  .ground.reviewing #worldYear{font-size:11px;gap:1px}
  .ground.reviewing #yearNumber{font-size:18px}
 }
+
+/* Keep the live seed and the uncommitted preview visually separate. */
+#currentStart{display:grid;gap:2px;margin:12px 0 10px}
+#seedInfo{font-size:14px;color:#edf8fa}
+#cycleStatus,.seedHeading>span{font-size:12px;color:#a7bbcb}
+#panel .worldChoices button{white-space:nowrap;font-size:13px;padding-inline:5px}
+#panel .worldChoices+p{margin:6px 0;line-height:1.6}
+.seedHeading,.seedControls,.seedCaption{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.seedHeading{border-top:1px solid #b4d9e929;margin-top:15px;padding-top:14px}
+#panel .seedHeading label{color:var(--ice);font-size:15px;margin:0}
+.seedControls{margin:9px 0}
+#panel .seedControls input{width:0;flex:1;min-width:0;font:17px var(--num);letter-spacing:.05em;padding:6px 12px}
+#panel #drawSeed{padding:5px 14px;color:var(--ice);background:#9adbe410}
+#seedPreview{overflow:hidden;border-radius:10px;border:1px solid var(--line);background:#0d1b2a;font-size:13px}
+#seedSky{width:100%;height:auto;display:block;border-bottom:1px solid #b4d9e920}
+.seedCaption{margin:9px 13px 1px}
+.seedCaption strong{font-weight:500;font-size:14px}
+.seedCaption span{color:#a5fff6;font-size:12px;display:flex;align-items:center;gap:6px}
+.seedCaption i{width:5px;height:5px;background:currentColor;outline:1px solid currentColor;outline-offset:2px;border-radius:50%}
+#seedDescription{padding:0 13px 10px;color:#b5c8d8;line-height:1.65}
+#panel #seedError{color:#ffc593}
+#panel #applySeed{background:#a6eae7;color:#08202b;border-color:transparent}
+#panel #applySeed:enabled:hover,#panel #drawSeed:hover{background:#d1f8f5;color:#092736}
+#panel #seedRules summary{font-size:13px;color:#bbd4e7}
+@media(max-width:389px){
+ #panel .worldChoices{gap:5px}
+ #panel .worldChoices button{font-size:12px;padding:6px 3px}
+ #seedDescription{font-size:12px}
+}
+
+@media(max-height:680px) and (orientation:portrait){
+ #panel .world-settings{padding-top:8px}
+ #currentStart{margin:6px 0}
+ .worldChoices,.seedControls{margin:5px 0}
+ .seedHeading{margin-top:8px;padding-top:7px}
+ #panel #applySeed{margin-top:6px}
+}

@@ -10,7 +10,7 @@ record();
 for(let step=1;step<=49000;step++){
  const p=sim.p;if(!sim.step())throw Error(sim.reason);c.advance(p,sim);
  const messages=c.drainEvents();events.push(...messages);
- if(step%(sim.t>=7.1&&sim.t<7.83?10:100)===0||messages.length||step===38194)record();
+ if(step%((sim.t>=7.1&&sim.t<7.83)||sim.t>=9.6518?10:100)===0||messages.length||step===38194)record();
  if(step===26000)demo.checkpoint=structuredClone({format:'observatory-checkpoint/v1',physics:sim.checkpoint(),civilization:c.snapshot(),twin:null,tick:step});
 }
 const fs=require('node:fs');

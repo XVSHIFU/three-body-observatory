@@ -60,7 +60,7 @@ function observeFrame(sim,c){
    orbit:c.engineering.facilities.orbit?.condition??null,
    sites:siteHistory(c),facilities:Object.fromEntries(Object.entries(c.engineering.facilities).map(([id,f])=>[id,{condition:f.condition,built:f.built}])),
    projects:[...c.narrative.projects],
-   endTime:sim.retiredPlanet?.at, causeEnd:sim.reason||''};
+   endTime:sim.retiredPlanet?.at, causeEnd:sim.reason||'',growth:c.story.growth};
 }
 function readFrame(record,base,events){
  const f=record,bc=base.civilization;
@@ -71,7 +71,7 @@ function readFrame(record,base,events){
    civilization:{t:f.t,number:f.no,alive:f.alive,terminal:f.terminal,planet:{p:f.planet},climate,
      born:f.aliveSince,lifespan:f.alive?(f.t-f.aliveSince)*1000:0,rules:bc.rules,suitable:f.suitable,
      history:{recovery:f.recovery},eco:{health:f.health,collapsed:f.collapsed,extinct:f.extinct,phase:f.phase,hasSettled:f.hasSettled},
-     sites:f.sites,narrative:{projects:f.projects||[],stats:{resources:f.resources,shelter:f.shelter}},status:f.phase,story:{stage:f.stage},
+     sites:f.sites,narrative:{projects:f.projects||[],stats:{resources:f.resources,shelter:f.shelter}},status:f.phase,story:{stage:f.stage,growth:f.growth},
      stageName:['复苏初期','聚落时代','城邦时代','观星时代','传承时代','工艺时代','研究时代','探空时代','远望时代'][f.stage],
      engineering:{facilities:f.facilities??(f.orbit==null?{}:{orbit:{condition:f.orbit}})},logs}};
 }

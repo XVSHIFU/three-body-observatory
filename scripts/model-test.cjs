@@ -145,6 +145,26 @@ assert.ok(damage[0]===0&&damage.at(-1)>.93);
 assert.equal(hazardAt(7.69),damage[3]);
 assert.equal(hazardAt(9.6518),0);
 const siteAt=(t,lat=28,lon=0)=>stationState({...readFrame(frameAt(t),base,log),seed:2},lat,lon).settlements;
+// A layout is a reproducible sample, not a fixed cycle or a draw from
+// the civilization's event generator. Visiting ruins out of order is safe.
+const families=new Map(['ring','vault','bridge'].map(id=>[id,new Set()]));
+for(let seed=0;seed<192;seed++){
+ const seq=Array.from({length:16},(_,k)=>terrain.plan(seed,k+1));
+ assert.ok(seq.every((type,k)=>families.has(type)&&type!==seq[k-1]));
+ const first=terrain.blueprint(seed,1);
+ const last=terrain.blueprint(seed,76);
+ assert.deepEqual(terrain.blueprint(seed,1),first);
+ assert.deepEqual(terrain.blueprint(seed,76),last);
+ families.get(seq[0]).add(JSON.stringify({...first,key:0}));
+}
+for(const choices of families.values())assert.ok(choices.size>16);
+assert.notEqual(terrain.plan(2,1),terrain.plan(2,4));
+const workAtYear=t=>stationState(readFrame(frameAt(t),base,log),28).work;
+assert.equal(workAtYear(9.6518),0);
+assert.equal(workAtYear(9.7),48.2);
+assert.equal(workAtYear(9.8),120);
+assert.equal(workAtYear(9.7),48.2);
+assert.equal(readFrame(frameAt(7.32),base,log).civilization.story.growth,frameAt(7.76).growth);
 const former=siteAt(7.6388)[0],ruin=siteAt(7.7886)[0],rebuilt=siteAt(9.6518);
 assert.equal(ruin.bearing,former.bearing);assert.ok(ruin.ruin);
 assert.deepEqual(rebuilt[1],ruin);assert.notEqual(rebuilt[0].bearing,ruin.bearing);

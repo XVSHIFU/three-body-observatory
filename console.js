@@ -329,7 +329,7 @@ function renderReview(){
   }
  }
  const share=fluxShares(k.planetDistances,c.rules.luminosity),max=Math.max(...share);
- const note=c.terminal?'行星历史已封存':c.eco.extinct?'群体已消亡':c.eco.collapsed?'协作体系瓦解，幸存者留在地下':c.eco.phase==='地下避难'&&!k.sky?'天象变化后，地表仍在承受高温或严寒':c.status;
+ const note=r.segment?.site==='city2'?'有效建设 '+s.civilization.story.growth.toFixed(1)+' 年':c.terminal?'行星历史已封存':c.eco.extinct?'群体已消亡':c.eco.collapsed?'协作体系瓦解，幸存者留在地下':c.eco.phase==='地下避难'&&!k.sky?'天象变化后，地表仍在承受高温或严寒':c.status;
  setText('reviewText',(r.demo===8?c.eco.phase+' · 储备 '+c.narrative.stats.resources.toFixed(2):note)+'\n恒星 '+names[share.indexOf(max)]+' 提供 '+(max*100).toFixed(1)+'% 的辐射  ·  生存余量 '+c.eco.health.toFixed(1));
  if(!$('analysisText').hidden){
   const start=r.segment?.start??r.initial,end=r.segment?.end??r.end;
@@ -360,6 +360,7 @@ const heatChapters=[['skyView',7.6388,''],['oldTown',7.7886,'city1'],['newTown',
 // magnified window onto the same samples, with no changes to the live world.
 function sceneSequence(r){
  if(r.segment)return r.segment;
+ if(r.demo===true&&r.t>=9.6518)return {start:9.6518,end:9.8,rate:14,title:'重建过程',site:'city2'};
  if(r.demo===true)return {start:7.558,end:7.7886,rate:22,title:'坍塌过程'};
  if(r.t<20)return {start:4.35,end:4.67,rate:38,title:'封仓过程'};
  if(r.t>32.68)return {start:32.6,end:32.95,rate:38,title:'再次封仓'};
@@ -369,7 +370,8 @@ $('sequence').onclick=()=>{
  const r=review;if(!r?.demo)return;
  if(r.segment){r.segment=null;r.playing=false;renderReview();return;}
  r.segment=sceneSequence(r);r.playing=true;userCamera();
- seekReview(r.segment.start);dissolve();toggleStation(true);pointAtSite('city1',false);
+ const above=stationAerial===2&&r.segment.site==='city2';
+ seekReview(r.segment.start);dissolve();toggleStation(true);pointAtSite(r.segment.site||'city1',false,above);
  renderReview();
 };
 for(const [id,t] of sleepChapters){

@@ -141,9 +141,15 @@ function stationState(s,lat,lon=0){
  const c=s.civilization,illumination=landscapeData.settlementLight(c);
  const settlements=(c.sites||landscapeData.siteHistory(c)).map(([owner,stage])=>({owner,stage,bearing:stationBearing(owner),brightness:0,ruin:true}));
  if(c.alive)settlements.unshift({owner:c.number,stage:c.story.stage,bearing:stationBearing(c.number),brightness:illumination,ruin:false});
- for(const town of settlements)town.plan=stationTerrain.plan(s.seed,town.owner);
+ for(const town of settlements){
+  town.plan=stationTerrain.plan(s.seed,town.owner);
+  town.layout=stationTerrain.blueprint(s.seed,town.owner);
+ }
  const facilities=Object.entries(c.engineering?.facilities||{}).map(([id,f])=>({id,bearing:({refuge:-1.6,power:-1.23,watch:-.94,voyage:-.55,orbit:-.22})[id],condition:f.condition,built:f.built}));
- return {field:relief,conditions:surfaceConditions(c,relief),all,direct,sum,settlements,facilities,sun:Math.min(1,Math.sqrt(sum)*.86)};
+ // The model accumulates productive years only when awake and safe.
+ // Keep the illustrative construction schedule outside the saved world.
+ const work=c.alive?Math.min(120,c.story.growth??120):120;
+ return {field:relief,conditions:surfaceConditions(c,relief),work,all,direct,sum,settlements,facilities,sun:Math.min(1,Math.sqrt(sum)*.86)};
 }
 function stationShadow(l,ph,bearing){
  const len=Math.min(4*ph,ph/Math.tan(l.alt));
@@ -214,14 +220,16 @@ function paintSites(g,local,w,h,bearing,field,line,zoom,time){
   const active=town.brightness>0;
   g.fillStyle='#111c25';g.beginPath();g.ellipse(centre,line,span,span*.049,0,0,2*Math.PI);g.fill();
   const light=town.brightness*(1-.83*local.sun);
-  const base=town.owner*19000;
+  const base=town.layout.key,work=town.ruin?120:local.work;
+  const fraction=(a,b)=>Math.max(0,Math.min(1,(work-a)/(b-a)));
   for(let i=0;i<length;i++){
    const angle=town.bearing+(obsHash(base+i*7+9)-.5)*(.69+town.stage*.13);
    const x=project(angle);if(x< -20||x>w+20)continue;
    if(town.plan==='bridge'&&Math.abs(x-centre)<span*.37)continue;
    const radius=Math.min(w/84,1.6+obsHash(base+i+250)*6)*scale;
    const fall=town.ruin?1:Math.min(1,Math.max(0,(local.conditions.damage-.78*obsHash(base+i))/.22));
-   const height=h*scale*(town.plan==='vault'?.32:1)*(.004+(.022+town.stage*.012)*obsHash(base+i+310))*(1-fall*(.85-.48*obsHash(base+i+31)));
+   const start=17+64*obsHash(base+i+11);
+   const height=fraction(start,start+25)*h*scale*(town.plan==='vault'?.32:1)*(.004+(.022+town.stage*.012)*obsHash(base+i+310))*(1-fall*(.85-.48*obsHash(base+i+31)));
    g.fillStyle=town.ruin?'#222632':'#121e2c';g.fillRect(x,line-height,radius,height+2);
    g.fillStyle='#8faabb36';g.fillRect(x,line-height,1,height);
    if(town.ruin){g.fillStyle='#0e1522';g.fillRect(x,line-height-2,radius*obsHash(i+93),4);continue;}
@@ -236,9 +244,17 @@ function paintSites(g,local,w,h,bearing,field,line,zoom,time){
   g.save();g.translate(centre,line);
   const trim=active?'#f0b571':'#6b5040';
   g.strokeStyle=trim;g.lineWidth=Math.max(1,r*.045);
+  if(work<116){
+   for(const k of [-1,1]){
+    const x=k*span*.68,y=-r*1.72*(1-fraction(102,116));
+    g.beginPath();g.moveTo(x,0);g.lineTo(x,y);
+    g.moveTo(x+k*span*.09,y);g.lineTo(x-k*span*.32,y);g.lineTo(x-k*span*.32,y*.71);g.stroke();
+   }
+  }
   if(town.plan==='vault'){
    for(const [u,k] of [[-.75,.17],[.75,.17],[0,.39],[-.41,.21],[.41,.21]]){
-    const x=span*u,a=span*k,b=a*(.87-.7*ruin);
+    const x=span*u,a=span*k,b=a*(.87-.7*ruin)*fraction(u?20:0,u?100:52);
+    if(b<.1)continue;
     const shade=g.createLinearGradient(x,-b,x,0);
     shade.addColorStop(0,active?'#94c0d3':'#445166');shade.addColorStop(1,'#152431');
     g.fillStyle=shade;
@@ -249,23 +265,31 @@ function paintSites(g,local,w,h,bearing,field,line,zoom,time){
     g.fillStyle=active?'#cefaff':'#485666';g.fillRect(x-a*.08,-b-1,a*.16,3);
    }
   }else if(town.plan==='bridge'){
-   const peak=r*(1.95-1.68*ruin),deck=r*.44*(1-ruin);
+   const peak=r*(1.95-1.68*ruin)*town.layout.rise*fraction(4,40),deck=r*.44*(1-ruin);
    for(const side of [-1,1]){
-    const x=side*span*.32;
+    const x=side*span*town.layout.gap/town.layout.span;
     g.fillStyle='#263340';g.fillRect(x-r*.062,-peak,r*.124,peak);
-    if(ruin<.7)for(let i=-3;i<=3;i++){
+    if(work>=62&&ruin<.7)for(let i=-3;i<=3;i++){
      g.beginPath();g.moveTo(x,-peak+Math.abs(i)*r*.12);g.lineTo(x+i*span*.096,-deck);g.stroke();
     }
    }
-   g.fillStyle='#324653';g.fillRect(-span,-deck,span*2,Math.max(2,r*.14));
-   g.fillStyle=trim;g.fillRect(-span,-deck,span*2,2);
+   for(const k of [-1,1]){
+    const width=-k*span*fraction(21,62);
+    g.fillStyle='#324653';g.fillRect(k*span,-deck,width,Math.max(2,r*.14));
+    g.fillStyle=trim;g.fillRect(k*span,-deck,width,2);
+   }
+   if(active&&work>=67){
+    g.fillStyle='#d3f8ff';
+    g.fillRect(span*.89*Math.sin(time*6.4)-3,-deck-2,6,2);
+   }
   }else{
+   g.save();g.scale(1,Math.max(.01,fraction(4,64)*town.layout.crown));
    for(const width of [.43,1]){
     g.beginPath();g.ellipse(0,-r*(1.31-ruin*.76),r*width,r,-.18,Math.PI*(1+ruin),3*Math.PI);g.stroke();
    }
-   g.fillStyle='#101821';g.beginPath();g.moveTo(-r*.24,0);g.lineTo(0,-r*(2.54-ruin*2));g.lineTo(r*.19,0);g.fill();
+   g.fillStyle='#101821';g.beginPath();g.moveTo(-r*.24,0);g.lineTo(0,-r*(2.54-ruin*2));g.lineTo(r*.19,0);g.fill();g.restore();
   }
-  if(town.stage>=2&&ruin<.78){
+  if(town.stage>=2&&ruin<.78&&work>=117){
    g.strokeStyle=active?'#ec9b45':'#1c242e';g.lineWidth=2;
    g.fillStyle='#bff7ff';
    if(town.plan==='ring'){
@@ -307,10 +331,20 @@ function cityViewport(w,h){
  const right=panel.left-12,left=Math.min(readout.right+12,w*.28);
  return {x:(left+right)*.5/w,y:h<=510?.414:.45,limit:Math.max(w*.22,Math.min(right-left,h*(h<=510?.84:1.04)))};
 }
+// Interpolate construction only within one recorded stretch of activity.
+// Do not let a later awakening advance a paused or dormant settlement.
+function workAt(local,s){
+ if(local.work>=120||review?.view!==s||s.civilization.climate.bodyState==='脱水')return;
+ const next=review.frames[review.at+1];
+ if(!next?.alive||next.no!==s.civilization.number||next.t<=s.t||!Number.isFinite(next.growth))return;
+ const gain=next.growth-local.work;
+ if(Math.abs(gain-(next.t-s.t)*1000)<.001)local.work=Math.min(120,local.work+Math.max(0,review.t-s.t)*1000);
+}
 let terrainView=null,terrainFailed=false;
 function paintLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false){
  if(bodyRenderer?.available&&!terrainFailed){
   const local=stationState(s,lat,longitude),field=local.field;
+  workAt(local,s);
   try{
    if(!terrainView)terrainView=new BodyRenderer.SurfaceRenderer(bodyRenderer,field);
    const aerial=stationAerial&&local.settlements.find(x=>x.owner===stationAerial);
@@ -371,6 +405,7 @@ function paintSimpleLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false)
   g.fillStyle=i%2?'#06061542':'#f5d2ba19';g.fillRect(x,y,1+obsHash(i)*z*17,.5+z);
  }
  const clock=review?.view===s?review.t:s.t;
+ workAt(local,s);
  paintSites(g,local,w,height,bearing,field,line,zoom,clock);
  if(sea&&frozen<.84){
   const px=g.canvas.width/w;

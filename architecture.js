@@ -4,6 +4,8 @@ import * as T from './vendor/three.module.js';
 // describes what a surface is made of. Light, frost and dust are evaluated later.
 const stone=1,steel=2,brass=3,dark=4,lamp=5,lens=6,windows=7,ceramic=8,rock=9,plate=10,glazing=14;
 const tau=Math.PI*2,V=T.Vector3;
+const bridgeScale=stage=>stage===0?.63:stage===1?.81:1;
+const vaultScale=stage=>stage===0?.53:stage===1?.79:1;
 function finish(p,n,tag,idx){
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
@@ -75,6 +77,11 @@ class Builder{
    this.dust.push(px,delay,pz);
   }
  }
+ // Assembly and structural damage may overlap. A negative travel is a
+ // temporary crane which goes away as the district comes online.
+ assemble(start,end,lift){
+  if(this.working)this.phases.push([this.p.length/3,start,end,lift]);
+ }
  endBlock(){
   if(this.role)this.blocks.push([this.p.length/3,0,0,0,0]);
   this.role=0;
@@ -145,6 +152,17 @@ class Builder{
   for(const g of this.cache.values())g.dispose();
   const geo=finish(this.p,this.n,this.tag,this.idx);
   geo.userData.contacts=this.contacts;
+  if(this.phases?.length){
+   const phase=new Float32Array(this.p.length);
+   this.phases.forEach(([first,start,end,lift],i)=>{
+    if(!lift)return;
+    const stop=this.phases[i+1][0];
+    for(let j=first*3;j<stop*3;j+=3){
+     phase[j]=start;phase[j+1]=end;phase[j+2]=lift;
+    }
+   });
+   geo.setAttribute('assembly',new T.BufferAttribute(phase,3));
+  }
   if(this.blocks.length){
    const attr=new Float32Array(this.p.length/3*4);
    this.blocks.forEach(([start,x,z,delay,role],k)=>{
@@ -274,8 +292,8 @@ export function station(field,quality){
  return g;
 }
 
-function citadel(b,stage,ruin){
- const h=stage===0?10:stage===1?20:stage===2?31:35+stage*1.8;
+function citadel(b,stage,ruin,crown){
+ const h=(stage===0?10:stage===1?20:stage===2?31:35+stage*1.8)*crown;
  const r=stage===0?6:14;
  // Terraced shelter with heavy buttresses and twin meridian arcs.
  for(let j=0;j<(ruin?2:5);j++){
@@ -322,13 +340,13 @@ function citadel(b,stage,ruin){
 
 // Enclosing berms, district gates and a buried transport spine remain in place
 // after abandonment. All offsets are local to the settlement's own bearing.
-function precinct(b,r,ruin,stage){
+function precinct(b,r,ruin,stage,{gates,axis}){
  const count=48;
  for(let j=0;j<count;j++){
-  const a=tau*j/count,dx=Math.sin(a),dz=Math.cos(a);
+  const a=axis+tau*j/count,dx=Math.sin(a),dz=Math.cos(a);
   const side=r*.134;
   b.block(dx*r,dz*r,.41+.34*b.field.hash(640+j));
-  if(j%8===0){
+  if(j%(count/gates)===0){
    for(const k of [-1,1]){
     const h=ruin?1.9:stage>0?6.9:3.9;
     b.box(r*dx+k*dz*2.66,h*.5-1,r*dz-k*dx*2.66,1.34,h+2,3.8,steel,a);
@@ -352,35 +370,95 @@ function precinct(b,r,ruin,stage){
   }
  }
 }
+// A pair of lattice derricks with braced towers, counterweights, booms and
+// suspended prefab sections. They leave when the permanent district opens.
+function worksite(b,site){
+ const bridge=site.plan==='bridge',radius=site.stage===0?1:1.47;
+ for(const k of [-1,1]){
+  const x=k*(bridge?22:25)*radius,z=bridge?-.25:2,h=(k>0?18:21)*radius;
+  const end=bridge?12:15;
+  b.assemble(103,119,-(h+6));
+  const apronX=x+k*4.8,apronZ=z+1;
+  b.box(apronX,-1.47,apronZ,14,6.22,11.5,stone);
+  b.box(apronX,1.75,apronZ,13.7,.28,11.16,steel);
+  for(const side of [-1,1]){
+   const xx=apronX+side*6.2;
+   b.box(apronX,1.91,apronZ+side*5.21,13,.13,.21,lens);
+   b.cylinder(xx,4.2,apronZ+side*4.8,.213,5.02,brass,1,6);
+   b.box(xx,6.7,apronZ+side*4.8,1.53,.53,.72,lens);
+  }
+  // Prefabricated quarters, stacked material bins and a dispatch cabin.
+  b.box(x+8.8*k,3.41,z+1,4.16,3.11,8.7,windows);
+  b.box(x+8.8*k,5.05,z+1,4.29,.46,8.94,ceramic);
+  b.box(x+8.8*k,4.59,z+1,4.24,.21,8.88,lamp);
+  b.box(x+8.8*k,5.54,z+1,2.61,.55,5.13,glazing);
+  b.box(x,-.56,z,4.1,4.4,4.1,stone);
+  for(const side of [-1,1]){
+   b.box(x+side*.77,h*.5,z,.34,h,1.2,brass);
+   b.box(x+side*.77,h*.5,z+.65,.14,h,.13,lamp);
+  }
+  for(let j=0;j<8;j++){
+   const q=j%2?1:-1;
+   b.beam([x+q*.77,j*h/8,z],[x-q*.77,(j+1)*h/8,z],.25,brass,.79);
+  }
+  b.box(x,h,z,3.5,1.7,2.67,steel);
+  b.box(x-k*.65,h+.1,z,1.87,.78,2.82,lens);
+  b.box(x-k*5,h+1.3,z,end+7,.81,.94,brass);
+  b.box(x-k*5,h+1.76,z,end+7,.15,1.09,lamp);
+  b.box(x+k*3.5,h+.41,z,3.42,1.93,2.24,steel);
+  b.beam([x,h+1,z],[x,h+5,z],.42,steel);
+  for(const dx of [-end,4])b.beam([x,h+4.93,z],[x+k*dx,h+1.69,z],.16,steel);
+  b.cylinder(x,h+5.2,z,.32,.56,lens,1,6);
+  const lift=h*(k>0?.57:.74);
+  for(const d of [-1,1])b.box(x-k*end+d,(h+lift)*.5,z,.094,h-lift,.12,steel);
+  b.box(x-k*end,lift,z,3.42,1.21,2.39,ceramic);
+  b.box(x-k*end,lift-.62,z,3.64,.24,2.52,lamp);
+  for(let i=0;i<3;i++){
+   const u=x+3.8*k,v=z+3.12*(i-1);
+   b.box(u,2.79,v,3.27,1.92,2.82,steel);
+   b.box(u,3.82,v,3.1,.26,2.91,i===1?glazing:brass);
+  }
+ }
+ b.assemble(0,0,0);
+}
+
+
 function town(b,site){
- const {stage,ruin,owner,bearing}=site;
+ const {stage,ruin,owner,bearing,layout}=site;
  const d=119+owner%3*7,x=d*Math.sin(bearing),z=-d*Math.cos(bearing),level=-18.15;
  b.key=owner*15371+b.field.worldSeed*173;
  b.anchor(x,level,z,bearing);
+ if(b.working)worksite(b,site);
  if(site.plan!=='ring'){
   if(site.plan==='vault')vaultCity(b,site);else bridgeCity(b,site);
   if(stage>=2){
+   b.assemble(92,117,8);
    shuttleLine(b,site);
    if(!ruin)airIntakes(b);
   }
   return;
  }
  b.block(0,0,.73);
- citadel(b,stage,ruin);
+ b.assemble(7,64,20+stage*9);
+ citadel(b,stage,ruin,layout.crown);
  const districts=stage===0?2:Math.min(6,stage+3);
  const span=stage===0?25:22+districts*7.3;
- precinct(b,span,ruin,stage);
+ b.assemble(11,38,9);
+ precinct(b,span,ruin,stage,layout);
  // Collapsing walls must not reseed the intact floor plans.
  b.key=owner*15371+b.field.worldSeed*173+4242;
  for(let j=0;j<districts;j++){
   const r=(stage===0?10:19)+j*7.5;
-  const n=6*Math.max(2,Math.floor(.138*r));
+  const n=layout.gates*(stage===0?1:Math.max(1,Math.floor(.83*r/layout.gates)));
   for(let i=0;i<n;i++){
-   const a=tau*(i+.5)/n;
-   if(Math.abs(Math.sin(3*a))*r<12)continue;
+   const a=layout.axis+tau*(i+.5)/n;
+   const fromGate=Math.abs((i+.5)/(n/layout.gates)-Math.round((i+.5)/(n/layout.gates)));
+   if(Math.sin(fromGate*tau/layout.gates)*r<4.04)continue;
    const dx=r*Math.sin(a),dz=r*Math.cos(a);
    const h=(2.6+(stage+1)*4.32*b.rand()**2.53)*(1.28-.88*j/districts),size=1.79+b.rand()*1.18;
    const type=b.rand(),tone=.66+b.rand()*.62;
+   const start=16+28*j/districts+46*b.field.hash(layout.key+51*i+953*j);
+   b.assemble(start,start+26,h+10);
    b.impact(dx,dz,.025+.674*b.field.hash(i+301*j+owner*1169));
    if(ruin){
     const broken=1.3+h*.44;
@@ -430,8 +508,9 @@ function town(b,site){
    }
   }
  }
- for(let j=0;j<6;j++){
-  const a=tau*j/6,dx=Math.sin(a),dz=Math.cos(a);
+ b.assemble(0,10,5);
+ for(let j=0;j<layout.gates;j++){
+  const a=layout.axis+tau*j/layout.gates,dx=Math.sin(a),dz=Math.cos(a);
   b.block(dx*span,dz*span,.56+.17*b.field.hash(345+j),true);
   const length=span+(ruin?3:13);
   b.box(dx*length*.5,-1.5,dz*length*.5,3.76,4.8,length,stone,a);
@@ -480,14 +559,15 @@ function town(b,site){
  }
  if(stage<2)return;
  // The elevated line passes across the six entrance bridges on piers.
+ b.assemble(92,117,8);
  const rail=span+2.92;
  b.block(0,0,.59,true);
  for(const [y,width,m] of [[5.72,.53,steel],[6.21,.19,brass],[5.58,.15,lens]]){
   b.ring(0,y,0,rail+(m===lens?.54:0),width,m);
  }
- for(let k=0;k<36;k++){
+ for(let k=0;k<layout.gates*6;k++){
   if(k%6===0)continue;
-  const a=k*tau/36,x=Math.sin(a)*rail,z=Math.cos(a)*rail;
+  const a=layout.axis+k*tau/(layout.gates*6),x=Math.sin(a)*rail,z=Math.cos(a)*rail;
   b.block(x,z,.53+.11*b.field.hash(k));
   b.box(x,1.23,z,.49,9.1,.98,steel,a);
   b.box(x,4.97,z,1.93,.4,1.64,brass,a);
@@ -515,7 +595,7 @@ function airIntakes(b){
 // Both settlements have a short rail shuttle. Centre and orientation are
 // shared by the actual viaduct and the animated car, including after a seek.
 function viaduct(site){
- return site.plan==='vault'?{z:13,span:54}:{z:6,span:52};
+ return site.plan==='vault'?{z:13,span:54}:{z:6,span:site.layout.span};
 }
 export function positionTransit(mesh,site,time){
  const d=119+site.owner%3*7,angle=site.bearing;
@@ -571,16 +651,28 @@ function fallen(b,x,z,r,key){
 // Their access tubes share a service deck and a separate transverse railway.
 function vaultCity(b,site){
  const {stage,ruin}=site;
- const size=stage===0?.53:stage===1?.79:1;
- const modules=[[0,-15,19],[-35,-20,12],[35,-20,12],[-14,34,10],[14,34,10]];
- if(stage>=1)modules.push([-39,31,8.4],[39,31,8.4]);
+ const size=vaultScale(stage);
+ const {radius,wings,front,ribs:spokes,outer,key}=site.layout;
+ const modules=[[0,-15,radius],[-wings,-21,11],[wings,-21,11],[-14,front,10],[14,front,10]];
+ if(stage>=1)modules.push([-wings-4,outer?39:31,8.4],[wings+4,outer?39:31,8.4]);
  if(stage>=2)modules.push([-51,0,7.3],[51,0,7.3],[-18,-43,8],[18,-43,8]);
  if(stage>=3)modules.push([-48,-39,6.4],[48,-39,6.4],[0,-52,8.4]);
+ if(outer&&stage>=2)modules.push([0,front+18,7.2]);
+ b.assemble(0,19,4);
  b.block(0,0,.69,true);
  b.box(0,-1.66,6*size,112*size,5.6,5*size,stone);
  b.box(0,1.31,6*size,112*size,.36,4.33*size,steel);
+ if(!ruin){
+  b.box(0,2.69,6*size,112*size,2.59,3.69*size,windows);
+  b.box(0,4.15,6*size,112*size,.34,4.29*size,dark);
+  for(const k of [-1,1])b.box(0,4.33,(6+k*2.08)*size,112*size,.19,.16,lamp);
+ }
  for(let i=0;i<modules.length;i++){
-  const [x,z,r]=modules[i].map(v=>v*size);
+  const [u,v,r0]=modules[i];
+  const x=u*size,z=(v+(i?3.2*(b.field.hash(key+i*33)-.5):0))*size;
+  const r=r0*size*(i?.92+.16*b.field.hash(key+i*73):1);
+  const start=i===0?0:20+67*b.field.hash(key+87*i);
+  b.assemble(start,start+(i?28:50),r+9);
   const main=i===0,delay=main?.68:.04+.54*b.field.hash(i+429);
   const height=(main?6.8:3.85)*size;
   b.impact(x,z,delay,true);
@@ -604,7 +696,7 @@ function vaultCity(b,site){
   b.cylinder(x,height-.67,z,r*1.085,.77,ceramic,1,24);
   b.cylinder(x,height-.15,z,r*1.052,.25,lens,1,24);
   b.dome(x,height,z,r,r*.84,glazing);
-  const ribs=main?14:8;
+  const ribs=main?spokes:8;
   for(let k=0;k<ribs;k++){
    const a=tau*k/ribs,dx=Math.sin(a),dz=Math.cos(a);
    b.beam([x+dx*r*1.15,.1,z+dz*r*1.15],[x+dx*r,height,z+dz*r],r*.074,steel);
@@ -632,6 +724,7 @@ function vaultCity(b,site){
    }
   }
  }
+ b.assemble(68,110,9);
  // Terraced roof gardens flank the lift towers and fill the interstices.
  if(stage>=2)for(const k of [-1,1])for(let j=0;j<4;j++){
   const x=k*(9+j*5.15),z=1.15;
@@ -647,11 +740,13 @@ function vaultCity(b,site){
 // keeps the bridge and two pylons, then grows outwards along the banks.
 function bridgeCity(b,site){
  const {stage,ruin}=site;
- const scale=stage===0?.63:stage===1?.81:1;
- const gap=18*scale,span=52*scale,z=6;
- const top=(stage===0?23:stage===1?29:36+Math.min(9,stage))*scale;
+ const scale=bridgeScale(stage);
+ const {layout}=site;
+ const gap=layout.gap*scale,span=layout.span*scale,z=6;
+ const top=(stage===0?23:stage===1?29:36+Math.min(9,stage))*scale*layout.rise;
  for(const side of [-1,1]){
   const x=gap*side;
+  b.assemble(side<0?2:8,side<0?37:42,top+3);
   b.impact(x,z,side<0?.61:.73,true);
   if(ruin){
    b.box(x,1.56,z,5.3,9,6.45,stone,[.2,.08,.23]);
@@ -667,8 +762,9 @@ function bridgeCity(b,site){
    b.box(x-side*2,top-.44,z,3.31,1.6,6.82,steel);
    b.box(x-side*2,top-.36,z,3.49,.48,7.18,lamp);
    b.box(x+side,top*.32,z,2.63,1.42,8.54,brass);
+   b.assemble(57,67,top);
    for(let i=1;i<7;i++){
-    const far=i*5.13*scale;
+    const far=i*(span-gap)/6.5;
     for(const end of [-1,1]){
      if(end<0&&far>gap)continue;
      const p=x+end*side*far;
@@ -680,14 +776,23 @@ function bridgeCity(b,site){
   for(let j=0;j<rows;j++){
    const offset=z+(j-2.5)*10.6*scale;
    for(let i=0;i<(stage===0?3:4);i++){
-    const u=side*(15+i*9.3)*scale,v=offset+(i%2?1.31:0);
+    const u=side*(15+i*9.3)*scale,v=offset+(i%2?layout.stagger*scale:0);
     if(Math.abs(v-z)<6.7||stage>=2&&Math.abs(v)<6&&Math.abs(Math.abs(u)-30)<8)continue;
-    const key=100+site.owner*997+i*37+j*193+side*9;
-    const height=(5+4*i+9*b.field.hash(key)+stage*.8)*scale*(offset>z?.65:1);
+    const key=layout.key+100+i*37+j*193+side*9;
+    if(i>0&&(layout.terraces?j===0&&i===1:b.field.hash(key+19)<.23))continue;
+    const height=(5+(layout.terraces?4*i:4*(3-i))+9*b.field.hash(key)+stage*.8)*scale*(offset>z?.65:1);
     const width=7.76*scale,levels=stage===0?2:3+i%2;
     b.impact(u,v,.043+.59*b.field.hash(key+11));
-    b.box(u,-2,v,width+1,5.3,8.84*scale,stone);
+    b.assemble(0,0,0);
+    b.box(u,-1.43,v,width+.75,5.71,8.84*scale,stone);
+    if(!ruin){
+     b.box(u,1.46,v,width+.54,.14,8.73*scale,steel);
+     b.box(u,1.54,v+4.15*scale,width*.93,.16,.23,lamp);
+     b.box(u+side*width*.51,1.54,v,.16,.15,8*scale,brass);
+    }
     if(ruin){fallen(b,u,v,width*.54,key);continue;}
+    const start=i===0&&j===1?0:34+57*b.field.hash(key+47);
+    b.assemble(start,start+26,height+11);
     for(let f=0;f<levels;f++){
      const h=height/levels,base=.45+f*h,dx=u+side*f*.32;
      b.box(dx,base+h*.5,v,width-f*.81,h,7.11*scale,windows);
@@ -705,6 +810,7 @@ function bridgeCity(b,site){
     }
    }
   }
+  b.assemble(0,0,0);
   b.block(side*31*scale,z,.51,true);
   b.box(side*31*scale,-1.82,z,40*scale,5.4,8.75,stone);
   if(!ruin)airlock(b,side*35*scale,z+4.34);
@@ -713,6 +819,8 @@ function bridgeCity(b,site){
  if(!ruin){
   for(let i=0;i<18;i++){
    const u=(i-8.5)*span/9;
+   const year=21+(8.5-Math.abs(i-8.5))*4;
+   b.assemble(year,year+9,6);
    b.box(u,4.19,z,span/9+.01,1.4,7.15,steel);
    b.box(u,4.89,z,span/9+.01,.38,7.43,lamp);
    b.box(u,5.18,z,span/9+.01,.31,7.36,stone);
@@ -721,7 +829,9 @@ function bridgeCity(b,site){
     b.box(u,5.36,z+side*1.96,span/13,.1,.15,brass);
    }
   }
+  b.assemble(0,20,5);
   for(let i=-4;i<=4;i++)if(Math.abs(i)>1)b.box(i*span/4,-.28,z,3,8.5,4.9,stone);
+  b.assemble(62,71,7);
   if(stage<2)for(let i=-11;i<=11;i++)b.box(i*span/12,5.69,z+3.34,.27,.89,.27,lens);
  }else for(const s of [-1,1])b.box(s*span*.73,1.7,z,span*.62,1.71,7,steel,[0,0,s*.16]);
 }
@@ -738,10 +848,16 @@ export function sites(field,local){
    b.anchor(d*Math.sin(bearing),-18.15,-d*Math.cos(bearing),bearing);
    b.cylinder(0,-3,0,r+2.3,6.05,stone,.975,72);
   }
-  if(!info.ruin&&local.conditions.damage>0){
-   b.role=1;town(b,info);
+  const damage=!info.ruin&&local.conditions.damage>0;
+  b.working=!info.ruin&&local.work<120;
+  if(b.working)b.phases=[];
+  if(damage)b.role=1;
+  town(b,info);
+  b.assemble(0,0,0);
+  b.working=false;
+  if(damage){
    b.role=-1;town(b,{...info,ruin:true});b.endBlock();
-  }else town(b,info);
+  }
  }
  b.record=false;
  for(const f of local.facilities){
@@ -790,4 +906,57 @@ export function transit(field,site){
   if(i===3)b.box(x+1.94*Math.cos(a),6.9,z-1.94*Math.sin(a),.19,.43,1.21,lens,a);
  }
  return b.build();
+}
+
+// The local fleet shares one geometry and one draw call. Each vehicle
+// follows an actual road in the plan, including the coast and polar views.
+export function couriers(field,site,material){
+ const b=new Builder(field,911),s=site.stage;
+ b.box(0,.48,0,1.29,.53,2.88,steel);
+ b.box(0,.84,.87,1.21,.74,1.1,ceramic);
+ b.box(0,.97,1.42,1.13,.31,.14,lens);
+ b.box(0,.91,-.51,1.26,.65,1.53,brass);
+ b.box(0,1.27,-.51,1.29,.15,1.59,ceramic);
+ for(const k of [-1,1]){
+  for(const z of [-.91,.89])b.cylinder(.61*k,.31,z,.333,.23,dark,1,7,[0,0,Math.PI/2]);
+  b.box(.44*k,.58,1.49,.32,.28,.17,lens);
+  b.box(.46*k,.64,-1.45,.29,.23,.14,lamp);
+ }
+ const shape=site.plan,ring=shape==='ring',bridge=shape==='bridge';
+ const routes=[];
+ const span=s===0?25:22+Math.min(6,s+3)*7.3;
+ if(ring){
+  for(let j=0;j<site.layout.gates;j++){
+   const az=site.layout.axis+j*tau/site.layout.gates;
+   routes.push({az,lo:s?15.8:7.8,hi:span+8,y:1.1,z:0,scale:1,offset:j*2.4,lane:.74});
+  }
+ }else{
+  const size=bridge?bridgeScale(s):vaultScale(s);
+  const length=(bridge?site.layout.span:55)*size-3.14;
+  const count=s>=1?4:2;
+  for(let i=0;i<count;i++)routes.push({
+   az:Math.PI/2,lo:-length,hi:length,y:bridge?5.35:4.32,z:bridge?6:6*size,
+   scale:bridge?1.04:size,offset:i*tau/count,lane:bridge?(s>=2?2.62:1.6):.81*size
+  });
+ }
+ const mesh=new T.InstancedMesh(b.build(),material,routes.length);
+ mesh.frustumCulled=false;mesh.renderOrder=1;mesh.userData.routes=routes;
+ return mesh;
+}
+const carriage=new T.Matrix4(),unit=new V();
+export function deliver(mesh,site,time){
+ const d=119+site.owner%3*7,b=site.bearing,sin=Math.sin(b),cos=Math.cos(b);
+ for(const [i,r] of mesh.userData.routes.entries()){
+  const phase=time*(site.plan==='ring'?9.2:6.4)+r.offset;
+  const station=(r.lo+r.hi)*.5+Math.sin(phase)*(r.hi-r.lo)*.5;
+  // Slow down at the terminus and turn in a half circle into the return lane.
+  const turn=Math.atan2(.12*Math.sin(phase),Math.cos(phase));
+  const lateral=-r.lane*Math.cos(turn);
+  const x=station*Math.sin(r.az)+lateral*Math.cos(r.az);
+  const z=station*Math.cos(r.az)-lateral*Math.sin(r.az)+r.z;
+  carriage.makeRotationY(r.az+turn-b).scale(unit.setScalar(r.scale));
+  carriage.setPosition(d*sin+cos*x-sin*z,-18.15+r.y,-d*cos+sin*x+cos*z);
+  mesh.setMatrixAt(i,carriage);
+ }
+ mesh.instanceMatrix.needsUpdate=true;
 }
