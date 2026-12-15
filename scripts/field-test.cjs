@@ -173,6 +173,33 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
     if(site==='1')assert.ok(await p.evaluate(()=>terrainView.u.reflection.value?.isRenderTargetTexture));
    }
   }
+  const location=()=>p.evaluate(()=>[station,stationAerial,stationAz,stationTilt,stationZoom,siteLatitude,siteLongitude,paused]);
+  const initialSite=await location();
+  await click('#openSurvey');await at(.22);
+  assert.equal(await p.locator('#surveySteps button').count(),9);
+  assert.equal(await p.isVisible('#chapters'),false);
+  const stop=async n=>{await click('#surveySteps button:nth-child('+n+')');assert.equal(await p.getAttribute('#surveySteps button:nth-child('+n+')','aria-current'),'step');};
+  const topic=async index=>{await p.selectOption('#surveyList',{index});await paint();};
+  await click('#surveyNext');await at(1.95);await click('#surveyPrev');await at(.22);
+  await stop(9);await at(38.45);assert.equal(await p.innerText('#surveyName'),'远望时代');
+  await shot('lateSurvey');await scrub(0);await at(.22);
+  await click('#speedButton');await click('#rates button:first-child');
+  assert.equal(await p.evaluate(()=>reviewSpeed(review)),5);
+  await topic(1);await stop(3);await at(7.35);await shot('baySurvey');
+  if(!process.env.NOGL)assert.ok(await p.evaluate(()=>terrainView.u.weather.value.z>.87));
+  await stop(5);await at(7.48);
+  if(!process.env.NOGL)assert.equal(await p.evaluate(()=>terrainView.u.weather.value.w),1);
+  await topic(2);await stop(4);await at(27.4);
+  if(!process.env.NOGL)assert.equal(await p.evaluate(()=>terrainView.u.weather.value.y),1);
+  await topic(3);await stop(8);await at(9.64);
+  assert.match(await p.innerText('#siteRecord'),/1851/);
+  if(!process.env.NOGL)assert.equal(await p.evaluate(()=>terrainView.u.deposits.value[0].z),1);
+  await stop(4);await at(7.6388);
+  if(!process.env.NOGL)assert.deepEqual(await p.evaluate(()=>[terrainView.u.deposits.value[0].z,terrainView.u.scorch.value]),[0,1]);
+  await topic(4);await stop(4);await at(7.48);
+  if(!process.env.NOGL)assert.equal(await p.evaluate(()=>terrainView.u.glacier.value),0);
+  await click('#backLive');assert.deepEqual(await location(),initialSite);
+  assert.deepEqual(await p.evaluate(()=>latestCheckpoint),kept);
   await click('#archiveNow');await click('#playCase');await click('#skyView');
   assert.equal(await p.inputValue('#regionSite'),'0');
   assert.equal(await p.evaluate(()=>stationAerial),0);
@@ -224,6 +251,12 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
     if(width===360)await p.setViewportSize({width,height});
    }
    await click('#backLive');await click('#archiveNow');
+   if(width===360){
+    await click('#playSurvey');await click('#surveyNext');await at(1.95);
+    await stop(9);await shot('lateSurvey360');
+    assert.ok(await p.evaluate(()=>document.querySelector('#review').getBoundingClientRect().bottom<document.querySelector('#scrub').getBoundingClientRect().top));
+    await click('#backLive');await click('#archiveNow');
+   }
    await p.waitForFunction(()=>document.querySelector('#allEvents li'));
    const dimensions=await p.evaluate(()=>[...document.querySelectorAll('#panel,.panel-content,#allEvents li span')].map(el=>[el.scrollWidth,el.clientWidth]));
    assert.ok(dimensions.every(([sw,cw])=>!cw||sw<=cw+2),JSON.stringify(dimensions));

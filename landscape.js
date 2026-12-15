@@ -128,7 +128,24 @@ function surfaceConditions(c,site){
  // is not evidence that its structures have been damaged by the climate.
  const exposed=c.alive&&k.bodyState==='脱水'&&(c.eco.phase==='地下避难'||t>120||t< -110);
  const damage=exposed?sat((90-c.eco.health)/70):0;
- return {heat,frost,shutters,damage};
+ const smooth=x=>{const v=sat(x);return v*v*(3-2*v);};
+ const retreat=site.type===1?smooth((t-48)/90):0;
+ const glacier=site.type===3?1-smooth((t-38)/105):0;
+ const storm=smooth((-t-38)/94),dust=Math.max(smooth((t-70)/200),site.type===2?.27*(1-frost):0);
+ const vapour=4*retreat*(1-retreat),scorch=smooth((t-180)/225);
+ return {heat,frost,shutters,damage,retreat,glacier,storm,dust,vapour,scorch};
+}
+// The recorded age, not elapsed wall time, sets the windblown cover.
+// Legacy saves without a dated end retain bare ruins.
+function deposits(s,settlements){
+ const c=s.civilization;
+ return settlements.filter(x=>x.ruin).slice(0,4).flatMap(({owner,stage,bearing})=>{
+  const at=c.almanac?.heritage?.find(x=>x.owner===owner)?.at??c.ruinDates?.[owner];
+  if(!Number.isFinite(at))return [];
+  const years=Math.max(0,s.t*1000-at),d=119+owner%3*7;
+  return [{owner,years,x:d*Math.sin(bearing),z:-d*Math.cos(bearing),
+    cover:Math.min(1,years/1800),radius:stage===0?44:stage===1?68:87}];
+ });
 }
 function stationState(s,lat,lon=0){
  const relief=stationTerrain.get(s.seed,lat,lon);
@@ -149,7 +166,7 @@ function stationState(s,lat,lon=0){
  // The model accumulates productive years only when awake and safe.
  // Keep the illustrative construction schedule outside the saved world.
  const work=c.alive?Math.min(120,c.story.growth??120):120;
- return {field:relief,conditions:surfaceConditions(c,relief),work,all,direct,sum,settlements,facilities,sun:Math.min(1,Math.sqrt(sum)*.86)};
+ return {field:relief,remains:deposits(s,settlements),conditions:surfaceConditions(c,relief),work,all,direct,sum,settlements,facilities,sun:Math.min(1,Math.sqrt(sum)*.86)};
 }
 function stationShadow(l,ph,bearing){
  const len=Math.min(4*ph,ph/Math.tan(l.alt));
@@ -251,6 +268,23 @@ function paintSites(g,local,w,h,bearing,field,line,zoom,time){
     g.moveTo(x+k*span*.09,y);g.lineTo(x-k*span*.32,y);g.lineTo(x-k*span*.32,y*.71);g.stroke();
    }
   }
+  if(!ruin&&work>=114&&town.stage>=2){
+   for(const side of [-1,1]){
+    const x=side*.696*span,y=-r*(1.22+town.stage*.17);
+    g.fillStyle='#172838';
+    g.fillRect(x-r*.159,y,r*.318,-y);
+    g.strokeStyle=active?'#a0d5ea':'#627587';
+    if(town.stage===5){
+     g.fillStyle='#525968';g.fillRect(x-r*.27,y,r*.54,-y);
+     g.strokeRect(x-r*.27,y,r*.54,-y);
+    }else if(town.stage===3||town.stage>=7){
+     g.beginPath();g.ellipse(x,y,r*.43,r*.12,0,0,2*Math.PI);g.stroke();
+     g.fillRect(x-1,y-.27*r,2,.29*r);
+     if(town.stage===8)g.fillRect(-span*.696,y+r*.24,span*1.392,r*.094);
+    }else for(let j=0;j<town.stage;j++)g.fillRect(x-r*.24,y+j*r*.29,r*.48,2);
+   }
+   g.strokeStyle=trim;
+  }
   if(town.plan==='vault'){
    for(const [u,k] of [[-.75,.17],[.75,.17],[0,.39],[-.41,.21],[.41,.21]]){
     const x=span*u,a=span*k,b=a*(.87-.7*ruin)*fraction(u?20:0,u?100:52);
@@ -304,6 +338,13 @@ function paintSites(g,local,w,h,bearing,field,line,zoom,time){
     if(active)g.fillRect(.93*span*Math.sin(time*8.2)-6,y-3,12,3);
    }
   }
+  const deposit=local.remains.find(x=>x.owner===town.owner);
+  if(deposit?.cover){
+   g.fillStyle='#7e705d';
+   for(let i=0;i<14;i++){
+    g.beginPath();g.ellipse(span*(i/7-1),0,span*.15,span*.083*deposit.cover*(.32+obsHash(i)),0,Math.PI,2*Math.PI);g.fill();
+   }
+  }
   g.restore();
  }
  for(const f of local.facilities){
@@ -326,6 +367,8 @@ function cityViewport(w,h){
  const readout=document.querySelector('.telemetry').getBoundingClientRect();
  if(panel.left<w*.32){
   const top=Math.min(h*.28,Math.max(readout.bottom,$('stationView').getBoundingClientRect().bottom));
+  // Tall survey landmarks need room above and below the target.
+  if(review?.survey)return {x:.5,y:(top+panel.top)*.5/h,limit:Math.max(h*.19,(panel.top-top-16)/.91)};
   return {x:.5,y:Math.min(.42,(top+panel.top)*.5/h-.022),limit:Math.max(h*.23,(panel.top-top-12)/.79)};
  }
  const right=panel.left-12,left=Math.min(readout.right+12,w*.28);
@@ -374,7 +417,8 @@ function paintSimpleLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false)
  sky.addColorStop(1,groundColor(37+sun*212,60+sun*(153-89*hot),79+sun*(100-146*hot)));
  g.fillStyle=sky;g.fillRect(0,0,w,h);
  const field=Math.PI*2/zoom;
- const sea=local.field.type===1&&T<120;
+ const {dust,storm,vapour,retreat,scorch,glacier}=local.conditions;
+ const sea=local.field.type===1&&retreat<1;
  if(showStars){
   g.save();g.fillStyle='#f7f4ef';g.globalAlpha=.72-.65*sun;
   for(let i=1;i<1150;i++){const x=w/2+wrapBearing(obsHash(i)*Math.PI*2-bearing)*w/field;
@@ -404,6 +448,17 @@ function paintSimpleLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false)
   const z=obsHash(i*13+215),x=w/2+wrapBearing(obsHash(i*5+912)*6.28318-bearing)*w/field,y=line+(h-line)*z*z;
   g.fillStyle=i%2?'#06061542':'#f5d2ba19';g.fillRect(x,y,1+obsHash(i)*z*17,.5+z);
  }
+ if(scorch){
+  g.save();g.globalAlpha=scorch;
+  for(let i=0;i<26;i++){
+   const x=w/2+wrapBearing(obsHash(i+216)*Math.PI*2-bearing)*w/field;
+   g.beginPath();g.moveTo(x,line);
+   for(let j=1;j<=10;j++)g.lineTo(x+(obsHash(i*31+j)-.5)*9*j,line+(h-line)*j*j*.01);
+   g.lineWidth=3;g.strokeStyle='#250e0c';g.stroke();
+   g.lineWidth=1;g.strokeStyle='#ee834e';g.stroke();
+  }
+  g.restore();
+ }
  const clock=review?.view===s?review.t:s.t;
  workAt(local,s);
  paintSites(g,local,w,height,bearing,field,line,zoom,clock);
@@ -416,6 +471,28 @@ function paintSimpleLand(g,s,w,h,lat,bearing,tilt,zoom,longitude=0,framed=false)
    g.fillStyle=i%2?'#06151d38':'#d1f4ff26';
    g.fillRect(obsHash(i*5+312)*w+3*Math.sin(y*2+clock*23),y,obsHash(i)*z*35+1,.5+z);
   }
+ }
+ if(retreat||glacier){
+  g.save();
+  const amount=retreat||4*glacier*(1-glacier);
+  g.globalAlpha=.76*amount;
+  for(let i=0;i<130;i++){
+   const z=obsHash(312+i),y=line+(h-line)*z*z;
+   const x=w/2+wrapBearing(obsHash(i*7+36)*Math.PI*2-bearing)*w/field;
+   g.fillStyle=retreat?'#c3a781':'#2596b5';
+   g.beginPath();g.ellipse(x,y,(32+74*z)*amount,2+17*z,0,0,Math.PI*2);g.fill();
+  }
+  g.restore();
+ }
+ if(dust+storm+vapour>0){
+  g.save();g.fillStyle=storm?'#adc7e4':vapour?'#fffbeb':'#bf7041';
+  g.globalAlpha=.27*(storm+dust+vapour);g.fillRect(0,0,w,h);
+  g.globalAlpha=.52*(storm+dust);g.strokeStyle=storm?'#fff':'#ffcd85';g.beginPath();
+  for(let i=0;i<370;i++){
+   const x=w*((obsHash(i)+clock*2.63)%1),y=h*((obsHash(i+379)+clock*(storm?.91:.1))%1);
+   g.moveTo(x,y);g.lineTo(x+1+obsHash(i*13)*7,y+storm*2.1);
+  }
+  g.stroke();g.restore();
  }
  const px=w*.5,py=line+height*(.032+Math.max(0,zoom-1)*1.45),ph=height*.159,sw=Math.max(6,ph*.065);
  if(py-ph>h||compact&&zoom>=1.4)return;

@@ -172,7 +172,43 @@ assert.equal(former.plan,'ring');assert.equal(rebuilt[0].plan,'bridge');
 for(const {lat,lon} of terrain.places)assert.deepEqual(siteAt(9.6518,lat,lon*Math.PI/180),rebuilt);
 const saved=cp(resume(cp(world)));
 assert.deepEqual(stationState({...saved.physics,seed:2,civilization:saved.civilization},28).settlements,rebuilt);
+// A replay can jump straight to a buried town, then rewind to its last day.
+const groundAt=(t,site=0)=>stationState({...readFrame(frameAt(t),base,log),seed:2},locations[site].lat,terrain.places[site].lon*Math.PI/180);
+assert.equal(groundAt(7.73).remains.length,0);
+assert.equal(groundAt(9.64).remains[0].cover,1);
+assert.ok(groundAt(7.7886).remains[0].cover<1e-9);
+assert.equal(groundAt(9.64).remains[0].owner,1);
+assert.equal(groundAt(7.12,1).conditions.retreat,0);
+assert.ok(groundAt(7.35,1).conditions.vapour>.87);
+assert.equal(groundAt(7.48,1).conditions.retreat,1);
+assert.equal(groundAt(7.48,1).conditions.vapour,0);
+assert.equal(groundAt(7.48,0).conditions.retreat,0);
+assert.ok(groundAt(7.12,3).conditions.glacier>.99);
+assert.equal(groundAt(7.48,3).conditions.glacier,0);
+assert.equal(groundAt(7.6388).conditions.scorch,1);
+assert.equal(groundAt(7.12).conditions.scorch,0);
+const deposit=stationState({...saved.physics,seed:2,civilization:saved.civilization},28).remains[0];
+assert.equal(deposit.owner,1);assert.equal(deposit.cover,1);
+// Generate the same world independently, comparing all sparse samples.
+const ages=require('../assets/seed15.json'),example=create(15);
+const records=ages.frames.map(row=>Object.fromEntries(ages.keys.map((key,i)=>[key,row[i]])));
+const milestones=records.filter((r,i)=>!i||r.stage!==records[i-1].stage);
+assert.deepEqual(milestones.map(f=>f.stage),[0,1,2,3,4,5,6,7,8]);
+assert.deepEqual(milestones.map(f=>f.t),[.22,1.95,5,7.3,14.8,19.35,26.95,34.6,38.45]);
+let nextAge=0;
+advance(example,192250,170,(i,c,sim)=>{
+ const f=records[nextAge];
+ if(!f||i!==Math.round(f.t/sim.h))return;
+ assert.ok(c.alive&&c.number===1);
+ assert.equal(f.stage,c.story.stage);assert.ok(Math.abs(f.temperature-c.climate.temperature)<1e-8);
+ assert.ok(f.planet.every((n,j)=>Math.abs(n-c.p[j])<1e-8));
+ ++nextAge;
+});
+assert.equal(nextAge,records.length);
 const winter=require('../assets/seed8.json');
+const deep=winter.frames.find(r=>r[0]===27.4);
+const deepView=readFrame(Object.fromEntries(winter.keys.map((key,i)=>[key,deep[i]])),winter.base,winter.events);
+assert.equal(stationState(deepView,28).conditions.storm,1);
 for(const [t,awake] of [[4.6132,false],[32.3846,true],[32.8972,false]]){
  const row=winter.frames.find(r=>r[0]===t);
  const frame=readFrame(Object.fromEntries(winter.keys.map((key,i)=>[key,row[i]])),winter.base,winter.events);
@@ -187,4 +223,4 @@ for(const [t,awake] of [[4.6132,false],[32.3846,true],[32.8972,false]]){
 assert.ok(a.c.logs.some(e=>e.decision&&e.decision.school&&Object.keys(e.decision.changes).length));
 assert.ok(world.c.logs.every(e=>!e.decision));
 for(const event of [{kind:'terminal'},{kind:'death'},{eventId:'sky_change'}])assert.ok(eventFocus(event));
-console.log('Checkpoint continuity, shadows, sites, forecasts, optional choices and both examples passed.');
+console.log('Checkpoint continuity, shadows, sites, forecasts, optional choices and all three histories passed.');

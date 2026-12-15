@@ -106,6 +106,7 @@ export class SurfaceRenderer{
   const contacts=new T.DataTexture(new Uint8Array(256*256*4),256,256);
   contacts.minFilter=contacts.magFilter=T.LinearFilter;
   const bank={contacts,eye:new V(),lens:new T.Vector4(),screen:new T.Vector2(),day:0,ice:0,heat:0,lit:0,time:0,phase:0,
+   weather:new T.Vector4(),glacier:0,scorch:0,deposits:Array.from({length:4},()=>new T.Vector4(0,0,0,0)),
    terrain:0,damage:0,shutters:0,work:120,waterLine:-100,reflection:null,stars:1,glow:1,grains:this.grains,shadows:null,primary:0,texel:1,village:new T.Vector2(),
    skySun:vecs(),lightDir:vecs(),starTint:sunColors.map(c=>new V(...c)),contribution:[0,0,0],emission:[0,0,0],
    sunMatrix:Array.from({length:4},()=>new T.Matrix4()),aperture:1,overhead:0,principalX:.5};
@@ -198,7 +199,7 @@ export class SurfaceRenderer{
   const cast=inView||local.direct.some(s=>Math.cos(s.az-u.lens.value.x)<.08);
   const az=u.lens.value.x;
   const dial=u.eye.value.z*Math.cos(az)-u.eye.value.x*Math.sin(az)>-16;
-  const stamp=lights&&[lights,u.primary.value,dial,cast,cast&&u.damage.value,cast&&u.shutters.value,cast&&u.work.value].join('|');
+  const stamp=lights&&[lights,u.primary.value,dial,cast,cast&&u.damage.value,cast&&u.shutters.value,cast&&u.work.value,this.reliefStamp].join('|');
   if(this.shadowStamp===stamp)return;
   this.shadowStamp=stamp;
   if(!stamp){this.renderer.initRenderTarget(this.target);return;}
@@ -253,7 +254,7 @@ export class SurfaceRenderer{
   const height=Math.max(64,Math.round(size*u.screen.value.y/u.screen.value.x));
   if(!this.coast)this.coast=new T.WebGLRenderTarget(size,height);
   this.coast.setSize(size,height);
-  const stamp=[this.key,this.townKey,this.basin.geometry.id,...u.eye.value.toArray(),...u.lens.value.toArray(),u.principalX.value,u.aperture.value,u.waterLine.value,u.damage.value,u.lit.value,u.shutters.value,u.work.value,
+  const stamp=[this.key,this.townKey,this.basin.geometry.id,...u.eye.value.toArray(),...u.lens.value.toArray(),u.principalX.value,u.aperture.value,u.waterLine.value,u.damage.value,u.lit.value,u.shutters.value,u.work.value,this.reliefStamp,
     Math.round(u.time.value*90),u.screen.value.x,u.screen.value.y].join('|');
   if(stamp===this.coastStamp)return;
   this.coastStamp=stamp;
@@ -310,7 +311,7 @@ export class SurfaceRenderer{
    // zoom through that boundary, or hide the controls for a centred shot.
    if(viewport)fov=Math.max(fov,w*(compact?1.32:1.63)/(viewport.limit*zoom));
    aperture=w/(fov*h);
-   horizon=viewport?1-viewport.y:.545;
+   horizon=viewport?1-viewport.y:aerial.stage>=4?.503:.545;
   }
   const pitch=tilt*.97;
   u.lens.value.set(az,fov,pitch,horizon);u.aperture.value=aperture;
@@ -323,17 +324,23 @@ export class SurfaceRenderer{
    // Orbit the actual settlement centre. Pitch changes the height of the
    // eye as well as its line of sight, keeping the subject centred.
    const d=119+aerial.owner%3*7;
-   const range=aerial.stage===0?87:aerial.stage===1?126:151;
+   const range=aerial.stage===0?90:aerial.stage===1?126:aerial.stage>=4?(viewport?169:188):151;
    const reach=range*Math.cos(pitch);
    u.eye.value.set(d*Math.sin(aerial.bearing)-reach*Math.sin(az),
     -12-range*Math.sin(pitch),-d*Math.cos(aerial.bearing)+reach*Math.cos(az));
   }
-  const c=state.civilization,temp=c.climate.temperature;
   u.time.value=clock??state.t;u.phase.value=field.hash(field.seed+407)*124;
-  const {heat,frost,shutters,damage}=local.conditions;
+  const {heat,frost,shutters,damage,retreat,glacier,storm,dust,vapour,scorch}=local.conditions;
+  u.weather.value.set(dust,storm,vapour,retreat);
+  u.glacier.value=glacier;u.scorch.value=scorch;
+  u.deposits.value.forEach((v,i)=>{
+   const site=local.remains[i];
+   if(site)v.set(site.x,site.z,site.cover,site.radius);else v.set(0,0,0,0);
+  });
+  this.reliefStamp=[storm,glacier,...local.remains.map(x=>x.cover)].join('/');
   u.terrain.value=field.type;u.heat.value=heat;u.ice.value=frost;
   u.damage.value=damage;u.shutters.value=shutters;u.work.value=local.work;
-  u.waterLine.value=field.type===1?-18.24-11*clamp((temp-48)/112):-9999;
+  u.waterLine.value=field.type===1&&retreat<1?-18.24-5.75*retreat:-9999;
   u.stars.value=+stars;u.glow.value=glow;
   const active=local.settlements.find(s=>!s.ruin);
   u.lit.value=active?.brightness||0;
@@ -387,9 +394,9 @@ export class SurfaceRenderer{
    // Lower the grid density only while the existing adaptive resolution
    // is already below 1x. The same sample and height field drive both.
    if(moving&&this.resolution<=.75)this.basin.geometry=this.depthBasin;
-   if(field.type===1)this.reflectCoast(quality);
+   if(field.type===1&&retreat<1)this.reflectCoast(quality);
    this.plumes.visible=inView&&quality!=='eco'&&(damage>0?!!this.town?.geometry.userData.impacts:!!this.service?.visible);
-   this.wind.visible=quality!=='eco'&&(u.ice.value>.32||u.heat.value>.28);
+   this.wind.visible=quality!=='eco'&&(u.ice.value>.32||dust>.13||vapour>.02);
    if(moving&&this.resolution<1)this.drawMoving();else r.render(this.scene,this.cam);
    if(failed)throw new Error('Surface shader compilation failed');
    ctx.drawImage(host.canvas,0,0,w,h);

@@ -8,6 +8,8 @@ uniform float aperture,overhead,principalX;
 uniform vec2 screen;
 uniform sampler2D grains;
 uniform float day,heat,ice,lit,time,stars,glow,phase,terrain,shutters,damage,work;
+uniform vec4 weather; // blowing dust, snow, vapour, exposed seabed
+uniform float glacier,scorch;
 uniform float contribution[3],emission[3];
 float sat(float x){return clamp(x,0.,1.);}
 float rnd(vec2 x){
@@ -25,6 +27,8 @@ vec3 haze(vec3 d){
  if(terrain==3.)twilight=mix(twilight,vec3(.492,.731,.911),day*.89);
  vec3 dust=mix(twilight,vec3(.994,.411,.172),heat*(.21+.79*day));
  dust=mix(dust,vec3(.543,.725,.85),ice*.42*day);
+ dust=mix(dust,vec3(.65,.79,.89)*(.41+day*.68),.75*weather.y);
+ dust=mix(dust,vec3(.97,.633,.38)*(.39+day*.62),.35*weather.x);
  return dust+vec3(1.,.7,.41)*sun*.392;
 }
 vec3 grade(vec3 c){
@@ -85,7 +89,7 @@ void main(){
   c+=mix(vec3(.087,.741,.645),vec3(.52,.25,.9),smoothstep(-.02,.21,line))
     *(1.-smoothstep(.12,.61,day))*exp(-abs(line)*7.)*smoothstep(-.09,0.,line)*(.13+.78*streak);
  }
- float fade=(1.-smoothstep(.14,.68,day))*stars;
+ float fade=(1.-smoothstep(.14,.68,day))*stars*(1.-weather.y*.9-weather.x*.62);
  if(fade>.001){
   vec2 sph=vec2(atan(ray.x,ray.z),e);
   vec2 p=vec2(sph.x/6.2831853,sph.y*.158);
@@ -107,6 +111,8 @@ void main(){
  vec3 shade=mix(zenith*.99,rim,.14+veil*.59);
  shade+=vec3(.23,.24,.218)*smoothstep(.485,.71,wisps)*day;
  c=mix(c,shade,mistiness);
+ float front=weather.x*.54+weather.y*.87+weather.z*.31;
+ c=mix(c,rim*(.76+.43*veil),front*(1.-smoothstep(.18,.86,altitude)*.6));
  c+=vec3(.14,.092,.056)*day*heat*(veil-.32);
  for(int i=0;i<3;i++){
   vec3 sun=skySun[i];
@@ -181,10 +187,27 @@ vec4 projectLocal(vec3 d){
 const structural=`
 attribute vec4 foundation;
 attribute vec3 assembly;
-uniform float damage,shutters,work;
+uniform float damage,shutters,work,glacier;
+uniform vec4 weather,deposits[4];
 attribute vec2 surface;
 bool settle(inout vec3 p,inout vec3 n){
  if(surface.x==13.)p.y-=3.72*(1.-shutters);
+ if(surface.x==12.){
+  if(glacier<.01)return false;
+  p.y-=38.*(1.-glacier);
+ }
+ if(surface.x==0.&&(weather.y>0.||deposits[0].w>0.)){
+  float drift=.5+.24*sin(p.x*.137+p.z*.09+1.36*sin(p.z*.14))+.21*cos(p.z*.28+p.x*.046);
+  float cover=weather.y*(2.2+4.1*drift);
+  for(int i=0;i<4;i++){
+   vec4 site=deposits[i];if(site.w<=0.)break;
+   vec2 delta=(p.xz-site.xy)/site.w;
+   float berm=1.-smoothstep(.23,1.,dot(delta,delta));
+   cover+=site.z*berm*(1.1+4.2*drift+delta.x*1.65);
+   n=normalize(n-vec3(.16*cos(p.x*.137+p.z*.09),0.,-.25*sin(p.z*.28+p.x*.046))*berm*site.z);
+  }
+  p.y+=cover*smoothstep(12.,52.,length(p.xz));
+ }
  if(assembly.z!=0.){
   float t=smoothstep(assembly.x,assembly.y,work);
   if(assembly.z<0.)t=1.-t;
@@ -308,29 +331,47 @@ void main(){
 // The wind field is a repeating volume in world space. Time comes from
 // the archive frame, so a paused or revisited landscape remains identical.
 export const windVertex=projection+`
-uniform float phase,ice,day;
-uniform vec2 screen;
+uniform float phase,ice,day,waterLine;
+uniform vec4 weather;
+uniform vec2 screen,village;
 varying vec4 pigment;
+varying vec2 streak;
 void main(){
+ float gust=weather.x+weather.y;
+ if(weather.z>0.&&position.z<.15){
+  // Billows rise just above the receding bay, not at the camera.
+  float age=fract(position.x*13.+time*6.1);
+  vec2 origin=village+(position.xy-.5)*284.;
+  vec3 p=vec3(origin.x+age*14.,waterLine+age*13.,origin.y+age*3.);
+  vec3 d=p-eye;
+  gl_Position=projectLocal(d);
+  gl_PointSize=clamp(screen.y*aperture*(12.+age*27.)/max(1.,length(d)),1.,146.);
+  streak=vec2(0.);
+  pigment=vec4(vec3(.93,.96,.99)*(.5+.51*day),weather.z*.29*sin(age*3.14159));
+  return;
+ }
  vec3 drift=mix(vec3(57.,3.,11.),vec3(24.,-26.,5.),ice);
+ drift.x+=85.*gust;
  vec3 d=(fract(position+(drift*time-eye+phase)/36.)-.5)*36.;
  d.y*=.62;
  d.y+=.54*sin(d.x*.38+position.z*15.+time*9.);
  float r=length(d);
  float fade=(1.-smoothstep(11.,18.,r))*smoothstep(.6,3.,r);
  float frost=smoothstep(.32,.87,ice);
- float dust=smoothstep(.28,.93,heat);
- float alpha=(.31*frost+.19*dust)*fade*(.24+.76*position.y);
+ float alpha=(.25*frost+.34*gust)*fade*(.34+.66*position.y);
  pigment=vec4(mix(vec3(1.,.69,.32),vec3(.84,.95,1.),frost)*(.73+.27*day),alpha);
  gl_Position=projectLocal(d);
- gl_PointSize=clamp(screen.y*(.014+position.z*.027)/max(r,1.),1.,7.);
+ streak=vec2(gust,cos(lens.x)*(.57*ice+.16)+sin(lens.x)*overhead*.83);
+ gl_PointSize=clamp(screen.y*(.015+position.z*.026+.087*gust)/max(r,1.),1.,7.+gust*14.);
 }`;
 export const windFragment=`
 varying float facing;
 varying vec4 pigment;
+varying vec2 streak;
 void main(){
  if(facing<-.15)discard;
  vec2 u=gl_PointCoord-.5;
+ u.y=(u.y+streak.y*u.x)*(1.+streak.x*3.5);
  float intensity=1.-smoothstep(.02,.25,dot(u,u));
  gl_FragColor=vec4(pigment.rgb,pigment.a*intensity);
 }`;
@@ -342,6 +383,7 @@ uniform float texel;
 uniform int primary;
 uniform vec2 village;
 uniform sampler2D reflection,contacts;
+uniform vec4 deposits[4];
 uniform float waterLine;
 vec3 tide(vec3 p,vec3 ray){
  vec2 q=p.xz*vec2(.165,.247)+time*vec2(4.,1.);
@@ -408,14 +450,47 @@ vec3 ground(vec3 p,inout vec3 n,float r,out float ao){
   vec3 rock=mix(vec3(.46,.182,.095),vec3(.98,.64,.365),bands*.85+fine*.15);
   albedo=mix(albedo,rock*(.74+.33*fine),.82);
  }
- if(terrain==1.)albedo=mix(albedo,vec3(.746,.636,.48)*(.75+fine*.4),.41);
+ if(terrain==1.){
+  albedo=mix(albedo,vec3(.746,.636,.48)*(.75+fine*.4),.41);
+  // Residue follows the elevation contours of the seabed.
+  float low=1.-smoothstep(-18.55,-17.94,p.y);
+  float saltLine=abs(fract((-p.y-.12*coarse)*1.72)-.5);
+  float crust=1.-smoothstep(.025,.17,saltLine);
+  vec3 flats=mix(vec3(.69,.487,.301),vec3(1.,.952,.787),.17+.39*coarse+.48*crust);
+  float fissure=texture2D(grains,u*.014+coarse*.002).a;
+  flats*=.63+.39*fine+.22*smoothstep(.04,.43,fissure);
+  albedo=mix(albedo,flats,smoothstep(.03,.34,weather.w)*low);
+ }
  // Ice advances from sheltered hollows out across the exposed plain.
  float pockets=detail(p.xz*.014+phase);
  float cover=sat(ice*1.23+smoothstep(130.,890.,p.y)*(.73-.68*heat)+coarse*.38-.29+(pockets-.5)*1.54);
  float frost=smoothstep(.16,.58,cover-steep*.72+fine*.22-.089);
  vec3 snow=vec3(.79,.875,.938)*(.82+.37*fine);
  if(terrain==3.)snow=mix(vec3(.148,.406,.571),vec3(.814,.94,1.),sat(.29+coarse-.79*steep+.42*fine));
+ if(terrain==3.)frost=max(frost*glacier,smoothstep(.25,.82,glacier+.83*(pockets-.5)+.36*(coarse-.5)));
  albedo=mix(albedo,snow,frost);
+ if(terrain==3.){
+  float melt=4.*glacier*(1.-glacier);
+  float pool=1.-smoothstep(-19.6,-18.5,p.y+.4*coarse);
+  vec3 water=mix(vec3(.03,.303,.392),vec3(.21,.79,.845),pockets);
+  albedo=mix(albedo,water,melt*pool*(.73+.23*fine));
+  float edge=texture2D(grains,p.xz*.0023+coarse*.0017).a;
+  albedo*=1.-.38*glacier*(1.-smoothstep(.035,.22,edge));
+ }
+ if(weather.y>.01){
+  float sheet=sin(p.x*.21+p.z*1.43+coarse*3.);
+  albedo=mix(albedo,vec3(.863,.924,1.)*(.96+.04*sheet),weather.y*.81);
+ }
+ if(deposits[0].w>0.){
+  for(int i=0;i<4;i++){
+   vec4 site=deposits[i];if(site.w<=0.)break;
+   vec2 delta=(p.xz-site.xy)/site.w;
+   float dune=site.z*(1.-smoothstep(.31,1.13,dot(delta,delta)));
+   float ripple=sin(.59*p.x+2.74*p.z+coarse*1.37+2.*sin(p.x*.136));
+   vec3 loess=vec3(.748,.593,.42)*(.67+.45*fine+.09*ripple+.11*rough);
+   albedo=mix(albedo,loess,dune*(1.-frost*.71));
+  }
+ }
  ao=.65+.35*coarse-.19*groove-.47*cracks*(1.-frost*.77);
  ao=mix(ao,1.,frost*.53);
  n=normalize(n+vec3(rough-.5,0.,grain(u*8.+45.)-.5)*(.43-.29*frost));
@@ -453,11 +528,28 @@ void main(){
   float surf=1.-smoothstep(.04,.34+.29*detail(p.xz*1.3+time),depth);
   c+=vec3(.26,.33,.35)*surf*(.37+.63*day);
   float floe=smoothstep(.37,.69,ice+detail(p.xz*.049)*.61-.39);
-  c=mix(c,vec3(.67,.851,.93)*(.16+.84*day),floe);
+  float crack=texture2D(grains,p.xz*.0027+detail(p.xz*.062)*.0032).a;
+  vec3 sheet=mix(vec3(.119,.38,.52),vec3(.77,.903,.978),smoothstep(.03,.24,crack));
+  c=mix(c,sheet*(.16+.84*day),floe);
   gl_FragColor=vec4(grade(c),1.);return;
  }
  if(id==0||id==9){
   tint=ground(wp,n,r,occ)*material.y;
+  if(scorch>.0&&r<710.){
+   // Large fractured plates and a finer secondary network use fixed world
+   // coordinates. Dark margins stay visible under all three light sources.
+   vec2 uv=wp.xz+wp.y*.06;
+   float rock=detail(uv*.046+phase),fracture=detail(uv*.39);
+   vec2 warp=uv+vec2(rock,detail(uv*.072))*7.4+fracture*1.36;
+   float edge=texture2D(grains,warp*.00145).a;
+   float branch=texture2D(grains,warp*.0061).a;
+   float fissure=min(edge,.092+branch*1.64);
+   float extent=scorch*(1.-smoothstep(350.,710.,r));
+   float crust=1.-smoothstep(.035,.46,fissure);
+   tint=mix(tint,vec3(.081,.056,.044)*(.59+fracture),extent*(.31+.69*crust));
+   float core=1.-smoothstep(.046,.158,fissure);
+   add+=vec3(1.,.249,.039)*extent*(core*.93+crust*.19)*smoothstep(.27,.64,rock*.68+fracture*.32);
+  }
   if(id==9){
    float seam=sin(wp.y*32.+.31*wp.x+wp.z*.52+detail(wp.xz)*1.8);
    tint*=vec3(.87,.842,.815)*(.9+.09*seam);
@@ -519,6 +611,11 @@ void main(){
   }
   if(id!=10&&id!=3)tint=mix(tint,vec3(.82,.903,.97),cap*.85);
   if(id!=10&&id!=5&&id!=6&&id!=11)tint=mix(tint,vec3(.6,.69,.74),smoothstep(.26,.86,ice*oxide-.055*(wp.y+15.))*.7);
+  if(weather.y>0.&&id!=10){
+   float veil=smoothstep(.31,.76,.4*n.y+.22*oxide+weather.y*.47-.018*(wp.y+14.));
+   tint=mix(tint,vec3(.8,.91,.99),veil);
+   add*=1.-veil;
+  }
   if(id>=5&&id<=6)tint*=.37;
   spec+=metal*.55;
  }
@@ -569,6 +666,16 @@ void main(){
  c+=vec3(.38,.178,.048)*warm*spill*(.4+sat(n.y)*.73);
  float street=exp(-abs(depth-43.)*.096)*exp(-abs(wp.y+17.)*.152);
  c+=vec3(.163,.092,.026)*warm*street*(1.-day);
+ // At night the eye adapts to the faint sky bounce. Keep extinct districts
+ // readable without switching their windows or transport back on.
+ float night=(1.-day)*(1.-day)*(.54+.46*smoothstep(0.,.6,overhead));
+ c+=tint*vec3(.109,.132,.166)*night*(.67+.33*n.y)*occ;
+ if(id>0&&id!=9)c+=vec3(.091,.116,.15)*night*(.2+.8*reliefLight);
+ if(terrain==3.&&id==0&&glacier>0.&&glacier<1.){
+  float melt=glacier*(1.-glacier)*4.;
+  float pool=1.-smoothstep(-19.64,-18.48,wp.y+.39*detail(wp.xz*.27));
+  c+=vec3(.022,.265,.322)*melt*pool*(.54+.37*day);
+ }
  c+=add;
  if(damage>0.&&depth<80.){
   float embers=smoothstep(.56,.77,detail(wp.xz*.16+wp.y*.9+time*5.));
@@ -583,6 +690,16 @@ void main(){
  fog*=.93-.31*smoothstep(200.,1300.,wp.y);
  vec3 airborne=haze(ray)*(.82+.24*layer);
  c=mix(c,airborne,sat(fog)*.93);
+ if(weather.x+weather.y+weather.z>.001){
+  vec2 fetch=wp.xz*vec2(.013,.061)-time*vec2(2.51,.47);
+  float billow=detail(fetch+phase+detail(fetch*2.1)*.72);
+  float low=1.-smoothstep(-14.,10.,wp.y-11.*billow);
+  float gust=(.42+weather.y*.26)*weather.y+.38*weather.x;
+  float deck=smoothstep(.24,.79,billow)*low*(gust+weather.z*.57);
+  float wall=smoothstep(69.,446.,r)*gust*(.66+.71*layer);
+  vec3 fogColor=mix(airborne,vec3(.89,.932,.957)*(.36+.64*day),weather.z+.34*weather.y);
+  c=mix(c,fogColor,min(.82,wall+deck)*smoothstep(9.,62.,r));
+ }
  c+=vec3(.06,.024,.004)*heat*day*layer;
  gl_FragColor=vec4(grade(c),1.);
 }`;

@@ -263,6 +263,7 @@ function startReview(demo=false,eventTime=null,manual=false){
  alignedAction(()=>{
   if(!demo&&(liveFrames.length<2||captured!=null&&captured<liveFrames[0].t-1e-8)){notify('这一时刻在本次可回放范围之外。');return;}
   setPanel(false);$('notice').hidden=true;$('rates').hidden=true;
+  if(demo==='survey')return startSurvey();
   const sleep=demo===8;
   const frames=sleep?winterFrames:demo?specimenFrames:liveFrames;
   const events=demo?[...(sleep?winter:specimen).events].reverse():[...state.civilization.logs];
@@ -296,13 +297,14 @@ function seekReview(t){
  const trace=r.frames.slice(Math.max(0,n-900),n+1);r.trail=trace.map(m=>({p:m.p,planet:m.terminal?null:m.planet,t:m.t}));
  if(f.terminal&&station)toggleStation(false);
 }
-function reviewSpeed(r){if(r.segment)return r.segment.rate;if(r.demo===8)return r.rate===125&&r.t>4.8&&r.t<32.2?2800:r.rate;return r.demo&&r.t>7.91&&r.rate===38?215:r.rate;}
+function reviewSpeed(r){if(r.survey)return surveySpeed(r);if(r.segment)return r.segment.rate;if(r.demo===8)return r.rate===125&&r.t>4.8&&r.t<32.2?2800:r.rate;return r.demo&&r.t>7.91&&r.rate===38?215:r.rate;}
 function stepReview(dt){
  if(!review.playing)return;
  const r=review,now=r.t;
  const drift=reviewSpeed(r);
  const end=r.segment?.end??r.end;
- seekReview(Math.min(end,now+drift*dt/1000));
+ const stop=r.survey&&!r.rate?r.survey.stops[surveyIndex(r)+1]?.[0]:null;
+ seekReview(Math.min(stop??end,now+drift*dt/1000));
  if(r.t>=end-1e-8)r.playing=false;
 }
 function renderReview(){
@@ -314,6 +316,7 @@ function renderReview(){
  setText('runStatus',r.playing?'历史回放':'回放已暂停');
  if(r.lastLog!==r.frames[r.at].serial){fillEvents($('recentEvents'),compactEvents(c.logs));r.lastLog=r.frames[r.at].serial;}
  if(r.chart)plotHistory();
+ if(r.survey)return renderSurvey(r);
  setText('reviewTitle',r.demo===8?'长眠与复苏 · 种子 8':r.demo?'巨日凌空 · 种子 2':'历史回放 · '+yearsLabel(s.t)+' 年');
  $('sequence').hidden=!r.demo;
  if(r.demo){
@@ -348,6 +351,7 @@ function renderReview(){
 }
 function endReview(){
  if(!review)return;
+ document.body.classList.remove('surveying');$('surveyPanel').hidden=true;
  const held=review.hold;review=null;cameraReturn(held);filmShot='';
  $('research').hidden=mode!=='science';document.body.classList.remove('chartReview');
  document.body.classList.remove('reviewing');$('backLive').hidden=true;$('review').hidden=true;$('rates').hidden=true;

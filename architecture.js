@@ -423,12 +423,169 @@ function worksite(b,site){
 }
 
 
+// The outer wards occupy the same reserved plots across eras. Keep their
+// construction and demolition independent of the generator for the old town.
+function eraWards(b,site){
+ const {plan,stage,ruin,layout}=site;
+ const saved=b.key;
+ const towers=[];
+ for(const side of [-1,1]){
+  const scale=stage===0?.54:stage===1?.78:1;
+  let x=side*(plan==='bridge'?33:35)*scale,z=(plan==='bridge'?-51:-61)*scale;
+  let end=[x,.69,z+(plan==='vault'?37:28)*scale];
+  if(plan==='ring'){
+   const pitch=tau/layout.gates;
+   const a=layout.axis+pitch*(Math.floor((side*2.53-layout.axis)/pitch)+.5);
+   const r=stage===0?25:22+Math.min(6,stage+3)*7.3;
+   x=(r+15*scale)*Math.sin(a);z=(r+15*scale)*Math.cos(a);
+   end=[r*Math.sin(a),.69,r*Math.cos(a)];
+  }
+  towers.push([x,z]);
+  b.assemble(33,88,12);
+  b.block(x,z,.32,true);
+  b.beam([x,.69,z],end,3.95*scale,stone,1.38);
+  for(const t of [.45,.83])b.cylinder(x+(end[0]-x)*t,-3,z+(end[2]-z)*t,1.26*scale,6.67,steel,1,8);
+  if(!ruin)b.beam([x,1.43,z],[end[0],1.43,end[2]],.25,stage<2?brass:lamp,.13);
+  b.cylinder(x,-2.4,z,11.6*scale,6.3,stone,.91,10);
+  b.cylinder(x,1.04,z,10.7*scale,.34,brass,1,10);
+  b.assemble(57,114,stage<2?13:65);
+  b.impact(x,z,side<0?.22:.54);
+  if(ruin){
+   fallen(b,x,z,7*scale,side*231);
+   b.cylinder(x,1.3,z,5.3*scale,3.6,stone,.81,8,[.12,0,.24]);
+   if(stage>=3)b.ring(x,2,z,8,.55,steel,[1,.24,.59],4.1);
+   continue;
+  }
+  if(stage===0){
+   // A pair of reed gables tied over low masonry.
+   for(const k of [-1,1]){
+    const u=x+k*2.26;
+    b.box(u,2.28,z,3.8,2.1,7,stone);
+    for(const j of [-1,1])b.box(u+j*1.08,4.07,z,2.79,.41,7.8,brass,[0,0,-j*.61],.81);
+    b.box(u,2.43,z+3.55,1.34,1.74,.24,dark);
+    b.box(u,3.42,z+3.6,1.68,.18,.23,lamp);
+   }
+  }else if(stage===1){
+   for(let j=0;j<3;j++){
+    const width=11.6-j*2.14;
+    b.box(x,3+j*3.6,z,width,3.85,width,stone);
+    b.box(x,4.54+j*3.6,z,width+.27,.61,width+.27,brass);
+    b.box(x,3.68+j*3.6,z,width+.12,.2,width+.12,lamp);
+   }
+   for(const k of [-1,1])b.box(x+k*2.09,12.93,z,5.31,.68,9.3,ceramic,[0,0,-k*.54]);
+   b.box(x,3.17,z+5.9,3,3.84,.56,dark);
+   for(const k of [-1,1])b.box(x+k*1.89,3.17,z+6.49,.91,4.13,2.1,brass);
+  }else if(stage===2){
+   b.cylinder(x,8.6,z,6.36,14.8,stone,.66,8);
+   for(let i=0;i<8;i++){
+    const a=tau*i/8;
+    b.beam([x+Math.sin(a)*6.53,1.17,z+Math.cos(a)*6.53],[x+Math.sin(a)*4.59,15.32,z+Math.cos(a)*4.59],.63,brass);
+   }
+   b.cylinder(x,15.12,z,5.02,.24,lamp,1,8);
+   b.cylinder(x,16,z,4.8,2.32,brass,1.36,8);
+   b.cylinder(x,18.47,z,5.88,3.28,windows,1,8);
+   b.cylinder(x,20,z,7.22,.76,ceramic,1,8);
+   b.cylinder(x,20.49,z,7.08,.21,lamp,1,8);
+   b.cylinder(x,22.62,z,7.03,4.77,steel,.12,8);
+   b.cylinder(x,25.74,z,.56,2.37,lamp,.62,8);
+  }else if(stage===3){
+   // Segmented parabolic collector with a feed suspended on three legs.
+   b.cylinder(x,7.41,z,6.63,12.8,ceramic,.38,8);
+   b.cylinder(x,14.3,z,3.76,2.3,brass,1,12);
+   const R=side<0?12:10;
+   for(let j=0;j<3;j++){
+    const r=R*(j+1)/3,lo=15+4*j*j/9,hi=15+4*(j+1)*(j+1)/9;
+    const shell=b.shape('dish'+j,()=>{
+     const g=new T.CylinderGeometry(1,j/(j+1),1,24,1,true);
+     // The inner face of the collector is the illuminated side.
+     const n=g.attributes.normal.array;
+     for(let k=0;k<n.length;k++)n[k]*=-1;
+     return g;
+    });
+    b.place(shell,x,(hi+lo)/2,z,r,hi-lo,r,ceramic);
+    b.ring(x,hi,z,r,.23,j===2?lens:brass);
+   }
+   for(let i=0;i<12;i++){
+    const a=tau*i/12,dx=Math.sin(a)*R,dz=Math.cos(a)*R;
+    b.beam([x,12,z],[x+dx,19,z+dz],.37,steel);
+    if(i%4===0)b.beam([x+dx,19,z+dz],[x,25,z],.32,brass);
+   }
+   b.cylinder(x,25.31,z,1.18,2.8,lens,.77,8);
+  }else if(stage===4){
+   for(let j=0;j<(side<0?5:4);j++){
+    const r=9.1-j*.86,y=1.13+6.11*j;
+    b.cylinder(x,y+2.78,z,r,5.88,windows,.93,8);
+    b.cylinder(x,y+5.61,z,r+1.34,1.17,ceramic,.9,8);
+    b.cylinder(x,y+4.83,z,r+.2,.34,lamp,1,8);
+    for(let i=0;i<8;i++){
+     const a=i*tau/8;
+     b.box(x+Math.sin(a)*r,y+2.67,z+Math.cos(a)*r,.91,5.78,.93,brass,a);
+    }
+   }
+  }else if(stage===5){
+   // Curved cooling shell, open at the top, flanked by heat exchangers.
+   const profile=[[1,9.4],[7,8.5],[15,6.23],[22,5.5],[27,5.97],[31,7.21]];
+   const shell=b.shape('cooler',()=>new T.LatheGeometry(profile.map(([y,r])=>new T.Vector2(r,y)),24));
+   b.place(shell,x,0,z,1,1,1,ceramic);
+   for(const [y,r] of profile)b.ring(x,y,z,r,y===31?.65:.26,y===31?brass:steel);
+   b.cylinder(x,25,z,5.71,.76,dark,1,20);
+   for(const k of [-1,1]){
+    const v=z+k*4,u=x+side*8.17,h=29+7*k;
+    b.cylinder(u,h*.5,v,1.67,h,steel,.66,12);
+    for(let j=0;j<3;j++)b.cylinder(u,h-j*2.01,v,1.37,.78,j===0?lamp:brass,1,12);
+    b.beam([x,6,v],[u,6,v],1.62,brass);
+    b.beam([u,6,v],[u,6,v+16],1.22,brass);
+    b.beam([u,6,v+16],[u,0,v+16],1.22,steel);
+   }
+  }else if(stage===6){
+   b.cylinder(x,11,z,8.26,20,glazing,.95,12);
+   for(let j=0;j<5;j++)b.cylinder(x,4+j*4.2,z,8.55,.66,ceramic,1,12);
+   b.dome(x,21,z,7.69,6.91,glazing);
+   for(let i=0;i<8;i++){
+    const a=tau*i/8,dx=Math.sin(a),dz=Math.cos(a);
+    b.beam([x+dx*9,1,z+dz*9],[x+dx*7.1,26,z+dz*7.1],.56,brass);
+    if(i%2===0)b.cylinder(x+dx*7.1,29,z+dz*7.1,.39,12,ceramic,.33,6);
+   }
+   b.cylinder(x,32,z,.79,10,lens,.26,8);
+  }else{
+   const h=stage===8?42:32,R=stage===8?14:10;
+   b.cylinder(x,h*.5,z,5.96,h,windows,.43,12);
+   for(let i=0;i<6;i++){
+    const a=tau*i/6,dx=Math.sin(a),dz=Math.cos(a);
+    b.beam([x+dx*9.5,1,z+dz*9.5],[x+dx*2,h+7,z+dz*2],1.31,ceramic);
+    b.beam([x+dx*7.6,16,z+dz*7.6],[x+dx*R,h,z+dz*R],.43,brass);
+    b.beam([x,h,z],[x+dx*R,h,z+dz*R],.66,steel);
+    b.cylinder(x+dx*R,h+.41,z+dz*R,.77,1.16,lens,1,8);
+   }
+   b.cylinder(x,h-6,z,7.25,4.67,glazing,.81,12);
+   b.cylinder(x,h-8.4,z,7.66,.61,brass,1,16);
+   b.ring(x,h,z,R,1.14,ceramic);
+   b.ring(x,h+.9,z,R,.48,lens);
+   if(stage===8)b.ring(x,h+.39,z,R*.74,.56,brass);
+   b.cylinder(x,h+7,z,1.41,15,brass,.23,8);
+   b.cylinder(x,h+14.61,z,.43,.85,lamp,1,6);
+  }
+ }
+ if(stage===8&&!ruin){
+  const [[x,z],[u,v]]=towers;
+  b.impact((x+u)/2,(z+v)/2,.17,true);
+  b.beam([x,32,z],[u,32,v],4.1,steel,2.66);
+  b.beam([x,33.6,z],[u,33.6,v],4.33,lens,.37);
+  for(let i=0;i<2;i++){
+   const [a,c]=towers[i];
+   for(let j=1;j<=4;j++)b.beam([a,48,c],[a+(1-2*i)*(u-x)*j/9,33,c+(1-2*i)*(v-z)*j/9],.25,brass);
+  }
+ }
+ b.key=saved;
+}
+
 function town(b,site){
  const {stage,ruin,owner,bearing,layout}=site;
  const d=119+owner%3*7,x=d*Math.sin(bearing),z=-d*Math.cos(bearing),level=-18.15;
  b.key=owner*15371+b.field.worldSeed*173;
  b.anchor(x,level,z,bearing);
  if(b.working)worksite(b,site);
+ eraWards(b,site);
  if(site.plan!=='ring'){
   if(site.plan==='vault')vaultCity(b,site);else bridgeCity(b,site);
   if(stage>=2){
@@ -694,9 +851,13 @@ function vaultCity(b,site){
   const lift=height+r*.84;
   b.cylinder(x,height*.5,z,r*1.05,height,windows,.97,16);
   b.cylinder(x,height-.67,z,r*1.085,.77,ceramic,1,24);
-  b.cylinder(x,height-.15,z,r*1.052,.25,lens,1,24);
-  b.dome(x,height,z,r,r*.84,glazing);
-  const ribs=main?spokes:8;
+  b.cylinder(x,height-.15,z,r*1.052,.25,stage===0?lamp:lens,1,24);
+  if(stage>=5&&i<5){
+   b.ring(x,height+r*.45,z,r*.859,.28,stage===5?steel:lens);
+   b.ring(x,height+r*.45-.59,z,r*.884,.47,stage===5?brass:ceramic);
+  }
+  b.dome(x,height,z,r,r*.84,stage===0?ceramic:glazing);
+  const ribs=stage===0?6:main?spokes:8;
   for(let k=0;k<ribs;k++){
    const a=tau*k/ribs,dx=Math.sin(a),dz=Math.cos(a);
    b.beam([x+dx*r*1.15,.1,z+dz*r*1.15],[x+dx*r,height,z+dz*r],r*.074,steel);
@@ -705,7 +866,15 @@ function vaultCity(b,site){
   }
   b.cylinder(x,lift-.12,z,r*.183,.72,brass,1,12);
   b.cylinder(x,lift+.3,z,r*.127,.29,lens,1,12);
-  if(main){
+  if(main&&stage>=7){
+   b.ring(x,lift+3.8,z,r*.69,.58,brass);
+   b.ring(x,lift+4.4,z,r*.69,.28,lens);
+   for(let j=0;j<8;j++){
+    const a=tau*j/8;
+    b.beam([x+Math.sin(a)*r*.83,height+r*.44,z+Math.cos(a)*r*.83],[x+Math.sin(a)*r*.69,lift+4,z+Math.cos(a)*r*.69],.48,ceramic);
+   }
+  }
+  if(main&&stage>=2){
    // Suspended polar instrument above the central habitat.
    for(const side of [-1,1]){
     b.beam([x+side*r*.6,height+r*.65,z],[x+side*r*.14,lift+r*.47,z],.94,ceramic);
@@ -725,6 +894,33 @@ function vaultCity(b,site){
   }
  }
  b.assemble(68,110,9);
+ // The first utility pipes along the banks are enclosed as the city grows.
+ if(stage>=4)for(const side of [-1,1]){
+  const x=side*55.5;
+  b.impact(x,22,side<0?.31:.58,true);
+  b.box(x,-1.87,20,5.36,4.45,56,stone);
+  b.box(x*.81,-1.87,46,24,4.56,5.52,stone);
+  if(ruin)continue;
+  for(const k of [-1,1]){
+   b.box(x+k*1.76,1.09,20,.61,.83,56,stage===4?steel:brass);
+   b.box(x*.81,1.14,46+k*1.76,24,.76,.83,stage===4?steel:brass);
+  }
+  for(let i=0;i<4;i++){
+   const z=13+i*9.7;
+   b.impact(x,z,.11+i*.13);
+   if(stage>=6){
+    const h=stage===6?5:6+(3-i)*2.38;
+    b.box(x,h/2+.3,z,7.8,h,8.61,windows);
+    b.box(x,h+.54,z,8.2,.67,8.95,ceramic);
+    b.box(x,h+1,z,6.8,.32,6.19,glazing);
+    b.box(x,h-.55,z,8,.28,8.77,lens);
+   }else{
+    b.cylinder(x,1.86,z,3.75,3.2,steel,1,10);
+    b.cylinder(x,3.38,z,3.87,.27,lamp,1,10);
+    b.dome(x,3.6,z,3.69,stage===4?1.55:3.07,stage===4?ceramic:brass);
+   }
+  }
+ }
  // Terraced roof gardens flank the lift towers and fill the interstices.
  if(stage>=2)for(const k of [-1,1])for(let j=0;j<4;j++){
   const x=k*(9+j*5.15),z=1.15;

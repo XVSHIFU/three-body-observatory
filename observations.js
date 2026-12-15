@@ -71,6 +71,7 @@ function readFrame(record,base,events){
    civilization:{t:f.t,number:f.no,alive:f.alive,terminal:f.terminal,planet:{p:f.planet},climate,
      born:f.aliveSince,lifespan:f.alive?(f.t-f.aliveSince)*1000:0,rules:bc.rules,suitable:f.suitable,
      history:{recovery:f.recovery},eco:{health:f.health,collapsed:f.collapsed,extinct:f.extinct,phase:f.phase,hasSettled:f.hasSettled},
+     ruinDates:Object.fromEntries(events.filter(e=>e.kind==='death'&&e.t<=f.t+1e-9).map(e=>[e.civilizationNo,e.year??e.t*1000])),
      sites:f.sites,narrative:{projects:f.projects||[],stats:{resources:f.resources,shelter:f.shelter}},status:f.phase,story:{stage:f.stage,growth:f.growth},
      stageName:['复苏初期','聚落时代','城邦时代','观星时代','传承时代','工艺时代','研究时代','探空时代','远望时代'][f.stage],
      engineering:{facilities:f.facilities??(f.orbit==null?{}:{orbit:{condition:f.orbit}})},logs}};
